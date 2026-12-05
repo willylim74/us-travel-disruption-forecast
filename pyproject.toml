@@ -16,7 +16,7 @@ description = "Travel disruption check for US routes, with an optional historica
 readme = "README.md"
 requires-python = ">=3.12,<3.14"
 dependencies = [
-    "streamlit>=1.40",
+    "streamlit>=1.45",
     "requests>=2.31",
     "anthropic>=0.70",   # optional at run time: only used when ANTHROPIC_API_KEY is set
 ]

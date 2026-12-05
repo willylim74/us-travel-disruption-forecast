@@ -12,12 +12,16 @@ from __future__ import annotations
 
 import os
 from contextlib import nullcontext
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
 
 import streamlit as st
 
 from core import assess_trip
+from core.airports import AIRPORTS
 from core.demo import DEMO_TODAY, demo_mode
 from core.http import clear_cache
+from core.sources.openmeteo import FORECAST_HORIZON_DAYS
 
 st.set_page_config(page_title="Travel Disruption Check", page_icon="✈️", layout="centered")
 
@@ -26,7 +30,7 @@ LEVEL_STYLE = {"Low": ("🟢", "green"), "Moderate": ("🟡", "orange"),
                "High": ("🟠", "red"), "Severe": ("🔴", "red")}
 
 st.title("✈️ US travel disruption check")
-st.caption("Enter a US route and date. The tool checks live airport status and weather from "
+st.caption("Pick a US route and date. The tool checks live airport status and weather from "
            "public sources, scores the risk with transparent rules, and suggests what to do.")
 
 # ------------------------------------------------------------------ SIDEBAR
@@ -45,13 +49,54 @@ with st.sidebar:
         st.success("Cache cleared.")
 
 # ------------------------------------------------------------------- INPUTS
+# Dropdowns instead of typing boxes, so users pick from a list.
+#
+# The airport list: one entry per airport we know, sorted by city name, e.g.
+# "New York (JFK) · John F. Kennedy Intl". A dictionary maps each of those
+# labels back to its airport code, because the code is what the core wants.
+AIRPORT_LABELS = {f"{ap.city} ({ap.iata}) · {ap.name}": ap.iata
+                  for ap in sorted(AIRPORTS.values(), key=lambda a: (a.city, a.iata))}
+LABELS = list(AIRPORT_LABELS)
+
+
+def _label_for(code: str) -> int:
+    """Position of an airport in the list, used to pre-select a default."""
+    return next(i for i, lbl in enumerate(LABELS) if AIRPORT_LABELS[lbl] == code)
+
+
+# The date range offered by the calendar. "Today" is the earliest date that
+# is still today anywhere in the US (Honolulu is the last to change day),
+# so no traveller sees their own today greyed out. The last date offered is
+# as far ahead as our longest weather forecast reaches (Open-Meteo, ~16
+# days); beyond that we would have no evidence to show. Demo mode pretends
+# today is Sat Dec 5 2026, so the calendar follows that.
+today = DEMO_TODAY if demo else datetime.now(ZoneInfo("Pacific/Honolulu")).date()
+last_day = today + timedelta(days=FORECAST_HORIZON_DAYS)
+
 # st.form groups the inputs so the check only runs when "Assess" is pressed.
 with st.form("trip"):
     c1, c2 = st.columns(2)
-    origin = c1.text_input("From", "New York", help="City or airport code, e.g. NYC, ORD, Boise")
-    destination = c2.text_input("To", "San Francisco")
-    when = st.text_input("Travel date", "tomorrow", help="e.g. today, tomorrow, Friday, 2026-12-07, 12/7")
+    # st.selectbox = a dropdown. The user can also type a few letters into
+    # it to jump to a match ("chi" finds Chicago). accept_new_options=True
+    # also lets them type a place that is NOT in the list (e.g. "Boise");
+    # the core then finds the nearest airport and says so on the results.
+    origin = c1.selectbox("From", LABELS, index=_label_for("JFK"), accept_new_options=True,
+                          help="Pick an airport, or type a few letters to search. "
+                               "Not listed? Type any US city and press Enter.")
+    destination = c2.selectbox("To", LABELS, index=_label_for("SFO"), accept_new_options=True,
+                               help="Pick an airport, or type any US city and press Enter.")
+    # st.date_input = a pop-up calendar. min_value/max_value grey out dates
+    # we can't assess (the past, and beyond the forecast range).
+    when = st.date_input("Travel date", value=today + timedelta(days=1),
+                         min_value=today, max_value=last_day, format="MM/DD/YYYY",
+                         help=f"Pick a date from today up to {FORECAST_HORIZON_DAYS} days ahead "
+                              "(as far as the weather forecasts reach).")
     submitted = st.form_submit_button("Assess", type="primary", width="stretch")
+
+# A picked label becomes its airport code ("SFO"); typed-in text is passed
+# through unchanged, for the core to look up.
+origin = AIRPORT_LABELS.get(origin, origin)
+destination = AIRPORT_LABELS.get(destination, destination)
 
 if not submitted:
     st.info("Tip: switch on **Demo mode** in the sidebar (top-left arrow on mobile) to see a stormy example.")
