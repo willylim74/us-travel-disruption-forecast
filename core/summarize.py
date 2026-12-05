@@ -69,19 +69,31 @@ SYSTEM_PROMPT = (
 )
 
 
-def summarize(a: Assessment, use_llm: bool = True) -> tuple[str, str]:
-    """Return (summary text, who wrote it)."""
+def summarize(a: Assessment, use_llm: bool = True) -> tuple[str, str, str]:
+    """Return (summary text, who wrote it, why the AI wasn't used).
+
+    The third value is empty when Gemini wrote the summary, or when nobody
+    asked for AI. Otherwise it is a short, plain reason ("the Gemini library
+    isn't installed", "Gemini error: ...") that the page shows in small print,
+    so a silent fall-back to the template can be diagnosed.
+    """
     fallback = template_summary(a)
-    api_key = os.getenv("GEMINI_API_KEY")
-    if not use_llm or not api_key:
-        return fallback, "template"
+    if not use_llm:
+        return fallback, "template", ""
+    # .strip() removes stray spaces or line breaks that sneak in when a key is pasted.
+    api_key = (os.getenv("GEMINI_API_KEY") or "").strip()
+    if not api_key:
+        return fallback, "template", "No GEMINI_API_KEY was found."
     try:
         # Imported here, not at the top, so the app still runs for people who
         # never installed the Gemini library.
         from google import genai
         from google.genai import types
-
-        model = os.getenv("SUMMARY_MODEL", DEFAULT_MODEL)
+    except ImportError:
+        return fallback, "template", ("The Gemini library isn't installed. In the project folder run "
+                                      "`pip install -r requirements.txt` (or `uv sync`), then restart the app.")
+    model = os.getenv("SUMMARY_MODEL", DEFAULT_MODEL)
+    try:
         # timeout is in milliseconds: give up after 30 seconds rather than
         # leave the page spinning.
         client = genai.Client(api_key=api_key, http_options=types.HttpOptions(timeout=30_000))
@@ -93,8 +105,12 @@ def summarize(a: Assessment, use_llm: bool = True) -> tuple[str, str]:
                 temperature=0.3,                    # low = plain, consistent wording
             ),
         )
-        # resp.text is empty (None) if Gemini blocked the reply or wrote nothing.
-        text = (resp.text or "").strip()
-        return (text, model) if text else (fallback, "template")
-    except Exception:   # any problem at all (network, bad key, free-tier limit hit): use the template
-        return fallback, "template"
+    except Exception as e:   # any problem at all (network, bad key, free-tier limit hit): use the template
+        # Keep the error's own words (they say what went wrong) but cut them short.
+        detail = " ".join(str(e).split())[:300]
+        return fallback, "template", f"Gemini error ({model}): {type(e).__name__}: {detail}"
+    # resp.text is empty (None) if Gemini blocked the reply or wrote nothing.
+    text = (resp.text or "").strip()
+    if not text:
+        return fallback, "template", f"Gemini ({model}) sent back no text, so the template was used."
+    return text, model, ""

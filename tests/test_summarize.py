@@ -50,14 +50,14 @@ def fake_gemini(monkeypatch):
 
 def test_no_key_uses_template(monkeypatch, assessment):
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
-    text, by = summ.summarize(assessment)
-    assert by == "template" and FakeClient.calls == []
+    text, by, note = summ.summarize(assessment)
+    assert by == "template" and FakeClient.calls == [] and "GEMINI_API_KEY" in note
 
 
 def test_key_uses_gemini_with_finished_result(monkeypatch, assessment):
     monkeypatch.setenv("GEMINI_API_KEY", "test-key")
-    text, by = summ.summarize(assessment)
-    assert (text, by) == (FakeClient.reply, summ.DEFAULT_MODEL)
+    monkeypatch.setenv("GEMINI_API_KEY", " test-key\n")   # pasted with stray whitespace
+    assert summ.summarize(assessment) == (FakeClient.reply, summ.DEFAULT_MODEL, "")
     call = FakeClient.calls[-1]
     assert FakeClient.calls[0]["api_key"] == "test-key"
     assert assessment.level in call["contents"]          # the model is told the final level
@@ -74,4 +74,26 @@ def test_model_can_be_chosen(monkeypatch, assessment):
 def test_empty_reply_or_error_falls_back(monkeypatch, assessment, reply, error):
     monkeypatch.setenv("GEMINI_API_KEY", "test-key")
     FakeClient.reply, FakeClient.error = reply, error
-    assert summ.summarize(assessment) == (summ.template_summary(assessment), "template")
+    text, by, note = summ.summarize(assessment)
+    assert (text, by) == (summ.template_summary(assessment), "template")
+    assert ("429 quota" in note) if error else ("no text" in note)
+
+
+def test_missing_library_says_so(monkeypatch, assessment):
+    import builtins
+    real_import = builtins.__import__
+
+    def no_google(name, *args, **kwargs):   # pretend google-genai isn't installed
+        if name.startswith("google"):
+            raise ImportError(name)
+        return real_import(name, *args, **kwargs)
+
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    monkeypatch.setattr(builtins, "__import__", no_google)
+    text, by, note = summ.summarize(assessment)
+    assert by == "template" and "isn't installed" in note
+
+
+def test_switched_off_gives_no_note(monkeypatch, assessment):
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    assert summ.summarize(assessment, use_llm=False)[2] == ""

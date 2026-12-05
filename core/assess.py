@@ -81,5 +81,5 @@ def assess_trip(origin: str, destination: str, when: Union[str, date],
     )
 
     # --- Step 5: words for humans (AI optional, never changes the score) ---
-    result.summary, result.summary_by = summarize(result, use_llm=use_llm)
+    result.summary, result.summary_by, result.summary_note = summarize(result, use_llm=use_llm)
     return result
