@@ -37,8 +37,9 @@ for the final test; this notebook explores the other 5.29 million.
 
 **What it means.** A model can rank routes and times sensibly ("evening flights on this route are
 usually worse"), but its percentage for a specific future month will often be several points off.
-It should be presented as a typical pattern, not a forecast. The app's planned "normal" late rate
-of 20% is below the real 23.6% and needs a decision.
+It should be presented as a typical pattern, not a forecast. The app's "normal" late rate, below
+which history adds no risk points, was planned at 20%; it is now set to the training months'
+average (about 23%), computed from the data each time the model is trained.
 """
 SYNTHESIS = """
 ### About the data
@@ -72,7 +73,8 @@ SYNTHESIS = """
   is the route x month rate from the training months, which a model has to beat on Brier score.
 - **Calibration may drift:** the validation months were later and slightly worse (24.8%) than
   training (23.4%), so the next step should check whether predictions run systematically low.
-- **Open design question:** the app's "normal" anchor (20%) is below the real rate (23.6%).
+- **Decided:** the app's "normal" anchor is the training months' average late rate, re-computed
+  at every training run, instead of a fixed 20%.
 """
 
 OBS: dict[str, str] = {
@@ -215,8 +217,7 @@ OBS: dict[str, str] = {
         "The real late rate (23.6%) is above the app's planned \"normal\" of 20%. With that anchor, "
         "only 40% of route-months would earn 0 points, 47% would earn a few points and 12.9% would "
         "reach Moderate on history alone. If \"normal\" should mean \"no extra risk\", the anchor "
-        "should sit near the real average. That is a design decision for the app, recorded as an "
-        "open question rather than changed here."
+        "should sit near the real average; the next cell applies that decision."
     ),
     "split": (
         "Training covers 18 months (October 2024 to March 2026, 4.52 million flights, 23.4% late) "

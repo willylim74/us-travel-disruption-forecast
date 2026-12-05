@@ -503,6 +503,27 @@ print(f"  earning 15+ (Moderate): {(pts >= 15).mean():.1%}")
 NUMBERS.update(anchor_share_zero=round(float((pts == 0).mean()), 4), anchor_share_moderate=round(float((pts >= 15).mean()), 4))
 ''')
 obs("anchor")
+md("""
+**Decision (Willy, 2026-12-05):** "normal" becomes the average late rate of the *training* months,
+computed from the data every time the model is trained, instead of a fixed 20%. The cell below
+computes it and shows how the route-months would score with it.
+""")
+code('''
+train_mask = df["date"] < df["date"].max().to_period("M").asfreq("M").start_time - pd.DateOffset(months=2)
+ANCHOR_TRAIN = float(df.loc[train_mask, "late"].mean())   # the model step will store this with the model
+pts_new = ((rm_big["rate"] - ANCHOR_TRAIN).clip(lower=0) * 120).round().clip(upper=30)
+compare = pd.DataFrame({
+    "anchor": [f"fixed {ANCHOR:.1%}", f"training average {ANCHOR_TRAIN:.1%}"],
+    "0 points": [f"{(p == 0).mean():.1%}" for p in (pts, pts_new)],
+    "1-14 points": [f"{((p > 0) & (p < 15)).mean():.1%}" for p in (pts, pts_new)],
+    "15+ (Moderate)": [f"{(p >= 15).mean():.1%}" for p in (pts, pts_new)],
+})
+print(f"Training months: {df.loc[train_mask, 'date'].min():%Y-%m} to {df.loc[train_mask, 'date'].max():%Y-%m}")
+NUMBERS.update(anchor_train=round(ANCHOR_TRAIN, 4), anchor_train_share_zero=round(float((pts_new == 0).mean()), 4),
+               anchor_train_share_moderate=round(float((pts_new >= 15).mean()), 4))
+compare
+''')
+obs("anchor_train")
 
 md("## 13. The planned split")
 code('''
