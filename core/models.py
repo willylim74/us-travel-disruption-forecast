@@ -113,4 +113,5 @@ class Assessment:
     resolution_notes: list[str]     # assumptions we made, e.g. "'NYC' mapped to JFK"
     summary: str = ""               # a short paragraph for humans
     summary_by: str = "template"    # who wrote it: "template" (fixed wording) or an AI model's name
+    summary_note: str = ""          # if AI was asked for but not used, the reason why
     generated_at: Optional[datetime] = None

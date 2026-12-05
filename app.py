@@ -175,6 +175,8 @@ m3.metric("Confidence", a.confidence)
 if not beyond_forecast:   # the normal summary would wrongly read as "all clear"
     st.markdown(f"**Summary** · _{'AI: ' + a.summary_by if a.summary_by != 'template' else 'template'}_")
     st.write(a.summary)
+    if a.summary_note:   # AI was switched on but couldn't be used: say why, in small print
+        st.caption(f"AI summary not used: {a.summary_note}")
 
 # ------------------------------------------------------------------ ACTIONS
 st.markdown("### What to do")
