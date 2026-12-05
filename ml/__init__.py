@@ -12,4 +12,7 @@ data, and which files each way of running the project needs.
 Files so far:
     PROJECT.md    - project card, decision contract, run modes, open items
     fetch_bts.py  - downloads the flight records into ml/data/ (not committed)
+    build_notebook.py - writes and runs the notebook, delay_model.ipynb
+    notebook_text.py  - the notebook's written observations (added after each real run)
+    smoke_data.py - fake data, only for checking that the notebook runs
 """
