@@ -48,10 +48,25 @@ nearest airport). **Travel date** is a calendar from today up to 30 days ahead.
 internet: a winter storm heading for New York and a "ground stop" at San Francisco, with "today"
 set to Saturday Dec 5 2026. Use it when the real weather is calm, or when there's no internet.
 
-**Optional AI-written summary:** if you set an Anthropic API key
-(`export ANTHROPIC_API_KEY=...`), an AI model writes the short summary paragraph. You can choose
-the model with `SUMMARY_MODEL` (default `claude-opus-5-5`). Without a key the app uses a fixed
-fill-in-the-blanks summary. Nothing else changes: the AI never sets the score.
+**Optional AI-written summary (free, with Google Gemini):** with a Gemini API key, an AI model
+writes the short summary paragraph. Without a key the app uses a fixed fill-in-the-blanks summary.
+Nothing else changes: the AI never sets the score. Getting a key costs nothing and needs no credit
+card:
+
+1. Go to [Google AI Studio](https://aistudio.google.com/apikey) and sign in with a Google account.
+2. Click **Create API key** and copy it.
+3. Give it to the app in one of two ways:
+   - for one terminal session: `export GEMINI_API_KEY=your-key` (on Windows PowerShell:
+     `$env:GEMINI_API_KEY="your-key"`), then start the app; or
+   - to keep it: create a file `.streamlit/secrets.toml` containing the line
+     `GEMINI_API_KEY = "your-key"`. Git is set to ignore that file, so the key is never uploaded.
+
+The free tier has a daily limit on requests (Google shows yours in AI Studio), which a few test
+trips won't come close to. If the limit is ever hit, the app quietly falls back to the template
+summary. Note that on the free tier Google may use what you send to improve its products; here
+that is only the finished risk result, no personal data. The model defaults to
+`gemini-flash-latest`, a name Google keeps pointed at its newest free Flash model; to pin an exact
+one, set `SUMMARY_MODEL` (for example `SUMMARY_MODEL=gemini-3.5-flash`).
 
 **Typical pattern from past flights** (a switch in the sidebar) is the [stretch goal](#stretch-goal-typical-pattern-from-past-flights):
 a model trained on real US flight records. It is on whenever the trained model files are in
@@ -384,10 +399,10 @@ The app never contacts BTS. It only reads the saved model in `ml/model/`. The co
 
 ## Where AI is used
 
-**In the product:** only in `core/summarize.py`, and it is optional. The score, level, confidence
+**In the product:** only in `core/summarize.py`, and it is optional (Google Gemini, free tier). The score, level, confidence
 and actions are all worked out by the fixed rules first. The AI model is then given that finished
 result and told not to change the level and to use only the evidence it was given; it only writes
-the wording of the summary. If anything goes wrong (no key, no internet, the model declines), the
+the wording of the summary. If anything goes wrong (no key, no internet, free-tier limit reached), the
 app uses the template summary instead. Why keep AI out of the decision: anyone can audit the rules
 (the same input always gives the same score), it is cheap and fast (one small request), and the AI
 can't invent weather that isn't there.

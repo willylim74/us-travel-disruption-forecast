@@ -7,9 +7,11 @@ short paragraph a busy person can read in ten seconds.
 
 Two ways to write it:
 1. TEMPLATE (always available, free, instant): fill-in-the-blanks wording.
-2. AI (optional): if an Anthropic API key is set (ANTHROPIC_API_KEY), we
-   send the finished assessment to a Claude model and ask for a plain-English
+2. AI (optional): if a Google Gemini API key is set (GEMINI_API_KEY), we
+   send the finished assessment to a Gemini model and ask for a plain-English
    briefing. We tell it the level is final and to use only the evidence given.
+   Gemini has a free tier: a key from Google AI Studio costs nothing, it just
+   has a daily request limit, which a few test trips won't come close to.
 
 If there is no key, the AI library isn't installed, or the call fails for
 any reason, we quietly fall back to the template. The tool never breaks
@@ -22,7 +24,11 @@ import os
 
 from .models import Assessment
 
-DEFAULT_MODEL = "claude-opus-5-5"
+# "gemini-flash-latest" is a nickname Google keeps pointed at its newest
+# Flash model (fast, and included in the free tier). Using the nickname means
+# the app keeps working when Google retires an older version. To pin an exact
+# model instead, set SUMMARY_MODEL, e.g. SUMMARY_MODEL=gemini-3.5-flash.
+DEFAULT_MODEL = "gemini-flash-latest"
 
 
 def template_summary(a: Assessment) -> str:
@@ -66,23 +72,29 @@ SYSTEM_PROMPT = (
 def summarize(a: Assessment, use_llm: bool = True) -> tuple[str, str]:
     """Return (summary text, who wrote it)."""
     fallback = template_summary(a)
-    if not use_llm or not os.getenv("ANTHROPIC_API_KEY"):
+    api_key = os.getenv("GEMINI_API_KEY")
+    if not use_llm or not api_key:
         return fallback, "template"
     try:
-        import anthropic   # imported here so the app runs fine without the library installed
+        # Imported here, not at the top, so the app still runs for people who
+        # never installed the Gemini library.
+        from google import genai
+        from google.genai import types
 
         model = os.getenv("SUMMARY_MODEL", DEFAULT_MODEL)
-        client = anthropic.Anthropic(timeout=30.0, max_retries=1)
-        resp = client.messages.create(
+        # timeout is in milliseconds: give up after 30 seconds rather than
+        # leave the page spinning.
+        client = genai.Client(api_key=api_key, http_options=types.HttpOptions(timeout=30_000))
+        resp = client.models.generate_content(
             model=model,
-            max_tokens=1024,
-            output_config={"effort": "low"},   # a short summary doesn't need deep reasoning
-            system=SYSTEM_PROMPT,
-            messages=[{"role": "user", "content": _evidence_for_llm(a)}],
+            contents=_evidence_for_llm(a),          # the finished assessment, as JSON
+            config=types.GenerateContentConfig(
+                system_instruction=SYSTEM_PROMPT,   # the house rules for the writer
+                temperature=0.3,                    # low = plain, consistent wording
+            ),
         )
-        if resp.stop_reason == "refusal":
-            return fallback, "template"
-        text = "".join(b.text for b in resp.content if b.type == "text").strip()
+        # resp.text is empty (None) if Gemini blocked the reply or wrote nothing.
+        text = (resp.text or "").strip()
         return (text, model) if text else (fallback, "template")
-    except Exception:   # any problem at all (network, key, quota): use the template
+    except Exception:   # any problem at all (network, bad key, free-tier limit hit): use the template
         return fallback, "template"

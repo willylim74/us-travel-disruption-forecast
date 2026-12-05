@@ -40,11 +40,21 @@ with st.sidebar:
     demo = st.toggle("Demo mode (sample winter-storm data)", value=False,
                      help="Uses saved sample replies instead of the live APIs. "
                           "'Today' becomes Sat Dec 5 2026, with a storm heading for New York.")
-    llm_available = bool(os.getenv("ANTHROPIC_API_KEY"))
-    use_llm = st.toggle("AI-written summary", value=llm_available, disabled=not llm_available,
-                        help="Needs ANTHROPIC_API_KEY. The AI only words the summary; it never sets the score.")
+    # The Gemini key can come from an environment variable, or from Streamlit's
+    # secrets file (.streamlit/secrets.toml, which git ignores so the key is
+    # never committed). If it's only in the secrets file, copy it into the
+    # environment so core/summarize.py finds it the same way either way.
+    if not os.getenv("GEMINI_API_KEY"):
+        try:
+            if "GEMINI_API_KEY" in st.secrets:
+                os.environ["GEMINI_API_KEY"] = str(st.secrets["GEMINI_API_KEY"])
+        except Exception:   # no secrets file at all: that's fine, just no key
+            pass
+    llm_available = bool(os.getenv("GEMINI_API_KEY"))
+    use_llm = st.toggle("AI-written summary (Gemini)", value=llm_available, disabled=not llm_available,
+                        help="Needs a free GEMINI_API_KEY. The AI only words the summary; it never sets the score.")
     if not llm_available:
-        st.caption("No ANTHROPIC_API_KEY set: summaries use a fixed template.")
+        st.caption("No GEMINI_API_KEY set: summaries use a fixed template.")
     # Stretch goal: a model trained on two years of past flights (ml/delay_model.ipynb).
     have_model = (history.MODEL_DIR / "delay_model_trees.joblib").exists()
     use_history = st.toggle("Typical pattern from past flights (ML)", value=have_model, disabled=not have_model,
