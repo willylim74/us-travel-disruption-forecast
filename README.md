@@ -173,12 +173,13 @@ the airport").
 
 ### How confidence is worked out
 
-| How far away the trip is | Confidence | Why |
-|---|---|---|
-| 0 to 2 days | High | Short-range forecasts are good, and the FAA's live status applies (in full today, at half weight tomorrow) |
-| 3 to 6 days | Medium | Both weather forecasts cover it, but they can still change |
-| 7 to 15 days | Low | Only Open-Meteo forecasts this far ahead |
-| 16+ days | Very low | No forecast reaches this far. The app shows the route's *typical pattern* from past flights, clearly labelled, or "Not known yet" (never "Low") if there is no model or route data. Either way it gives the date to check again |
+
+| How far away the trip is | Confidence | Why                                                                                                                                                                                                                            |
+| ------------------------ | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 0 to 2 days              | High       | Short-range forecasts are good, and the FAA's live status applies (in full today, at half weight tomorrow)                                                                                                                     |
+| 3 to 6 days              | Medium     | Both weather forecasts cover it, but they can still change                                                                                                                                                                     |
+| 7 to 15 days             | Low        | Only Open-Meteo forecasts this far ahead                                                                                                                                                                                       |
+| 16+ days                 | Very low   | No forecast reaches this far. The app shows the route's*typical pattern* from past flights, clearly labelled, or "Not known yet" (never "Low") if there is no model or route data. Either way it gives the date to check again |
 
 If any source fails to answer, confidence drops one step and the page names the missing source. A
 source being down never crashes the app: the app simply works with what it has.
@@ -226,13 +227,14 @@ so a production version (over 10,000 requests a day, or commercial) would need a
 
 Quick reference for developers:
 
-| Source | Used for | How far ahead | Notes |
-|---|---|---|---|
-| [FAA NAS Status](https://nasstatus.faa.gov/) `nasstatus.faa.gov/api/airport-status-information` | Ground stops, ground delay programs, arrival/departure delays, closures | Now | XML. Closures carry a time window and are checked against the date. Restrictions that only affect private or military flights are shown as info with 0 points |
-| [NWS alerts](https://www.weather.gov/documentation/services-web-api) `api.weather.gov/alerts/active?point=` | Official warnings and advisories | ~0-7 days | Kept only if the alert's start/end covers the travel day in local time |
-| [NWS forecast](https://www.weather.gov/documentation/services-web-api) `api.weather.gov/points/{lat},{lon}` → forecast | Day/night forecast text | ~7 days | Keyword and wind rules on the travel day's periods |
-| [Open-Meteo](https://open-meteo.com/) forecast + geocoding | Numeric daily forecast; finding typed places | 16 days | US units requested (inches, mph) |
-| [BTS On-Time Performance](https://www.transtats.bts.gov/ONTIME/) (stretch goal) | How often a route is usually late | Any date (a typical pattern, not a forecast) | Downloaded once to train a model in `ml/`; the app reads only the saved model, never the internet |
+
+| Source                                                                                                                  | Used for                                                                | How far ahead                                | Notes                                                                                                                                                         |
+| ----------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [FAA NAS Status](https://nasstatus.faa.gov/) `nasstatus.faa.gov/api/airport-status-information`                         | Ground stops, ground delay programs, arrival/departure delays, closures | Now                                          | XML. Closures carry a time window and are checked against the date. Restrictions that only affect private or military flights are shown as info with 0 points |
+| [NWS alerts](https://www.weather.gov/documentation/services-web-api) `api.weather.gov/alerts/active?point=`             | Official warnings and advisories                                        | ~0-7 days                                    | Kept only if the alert's start/end covers the travel day in local time                                                                                        |
+| [NWS forecast](https://www.weather.gov/documentation/services-web-api) `api.weather.gov/points/{lat},{lon}` → forecast | Day/night forecast text                                                 | ~7 days                                      | Keyword and wind rules on the travel day's periods                                                                                                            |
+| [Open-Meteo](https://open-meteo.com/) forecast + geocoding                                                              | Numeric daily forecast; finding typed places                            | 16 days                                      | US units requested (inches, mph)                                                                                                                              |
+| [BTS On-Time Performance](https://www.transtats.bts.gov/ONTIME/) (stretch goal)                                         | How often a route is usually late                                       | Any date (a typical pattern, not a forecast) | Downloaded once to train a model in`ml/`; the app reads only the saved model, never the internet                                                              |
 
 ## Stretch goal: typical pattern from past flights
 
@@ -281,11 +283,12 @@ as "evening flights in summer are much worse", that a simple table would miss.
 forecasting tool those should be *later* flights, the way it will be used. So the data was cut by
 date into three parts:
 
-| Part | Months | Used for |
-|---|---|---|
-| Training | Oct 2024 to Mar 2026 | The model learns from these |
-| Validation | Apr to Jun 2026 | Comparing models and picking one |
-| Test | Jul to Sep 2026 | Locked away, used **once** at the very end for the final grade |
+
+| Part       | Months               | Used for                                                      |
+| ---------- | -------------------- | ------------------------------------------------------------- |
+| Training   | Oct 2024 to Mar 2026 | The model learns from these                                   |
+| Validation | Apr to Jun 2026      | Comparing models and picking one                              |
+| Test       | Jul to Sep 2026      | Locked away, used**once** at the very end for the final grade |
 
 The score used is the **Brier score**: for each flight, take the predicted chance (say 0.3) and
 what happened (1 if late, 0 if not), square the gap, and average over all flights. 0 is perfect;
@@ -310,11 +313,12 @@ test.
 
 **7. The result on the locked-away test months.**
 
-| | Brier score (95% range) | How well it ranks flights (ROC AUC, 0.5 = guessing, 1 = perfect) |
-|---|---|---|
-| This model | 0.1916 (0.1849 to 0.1977) | 0.704 |
-| Simpler model (logistic regression) | 0.1965 | 0.679 |
-| Same guess for every flight (the average late rate) | 0.2162 | 0.5 |
+
+|                                                     | Brier score (95% range)   | How well it ranks flights (ROC AUC, 0.5 = guessing, 1 = perfect) |
+| --------------------------------------------------- | ------------------------- | ---------------------------------------------------------------- |
+| This model                                          | 0.1916 (0.1849 to 0.1977) | 0.704                                                            |
+| Simpler model (logistic regression)                 | 0.1965                    | 0.679                                                            |
+| Same guess for every flight (the average late rate) | 0.2162                    | 0.5                                                              |
 
 So it beats both simpler approaches on flights it had never seen. The 95% range shows how much the
 score could move by chance, from re-drawing the test days.
@@ -379,7 +383,6 @@ The app never contacts BTS. It only reads the saved model in `ml/model/`. The co
   uv run python -m ml.fetch_bts --months 24   # download the flight records (a few minutes)
   uv run python -m ml.build_notebook --execute  # run the notebook, save results and model
   ```
-
 - **Re-training with newer months is a deliberate step, not a button.** The notebook protects the
   original result: it won't grade the test months twice, and it checks that the comparison numbers
   match the ones frozen on the first run. To train on newer data, first move the old
@@ -419,8 +422,7 @@ past flights, gives the same answer for the same question every time, and runs i
 no internet. Its points go through the same written-down scoring rules as every other source.
 
 **Building it:** the prototype was built with Claude Code (Anthropic's coding agent) from my
-design decisions: architecture, source choice, the rules-not-LLM scoring principle and the
-confidence model. Claude wrote most of the code, the tests and this README, and I reviewed them.
+design decisions based on my own ML prompt playbook: architecture, source choice, the rules-not-LLM scoring principle and the confidence model.
 
 ## Before production
 
