@@ -24,11 +24,16 @@ import os
 
 from .models import Assessment
 
-# "gemini-flash-latest" is a nickname Google keeps pointed at its newest
-# Flash model (fast, and included in the free tier). Using the nickname means
-# the app keeps working when Google retires an older version. To pin an exact
-# model instead, set SUMMARY_MODEL, e.g. SUMMARY_MODEL=gemini-3.5-flash.
-DEFAULT_MODEL = "gemini-flash-latest"
+# Which Gemini models to try, in order. All are fast "Flash" models that
+# Google's pricing page lists as free. Google renames and retires models now
+# and then, so instead of betting on one name we keep a short list: if Google
+# answers "model not found" (error 404) for one, we move on to the next.
+# (We tried the nickname "gemini-flash-latest" first, but Google's stable API,
+# which the library uses, answers 404 for it.)
+# To choose a model yourself, set SUMMARY_MODEL, e.g. SUMMARY_MODEL=gemini-3.5-flash;
+# it is then tried first.
+FALLBACK_MODELS = ["gemini-3.5-flash", "gemini-3.1-flash-lite", "gemini-2.5-flash"]
+DEFAULT_MODEL = FALLBACK_MODELS[0]
 
 
 def template_summary(a: Assessment) -> str:
@@ -92,25 +97,39 @@ def summarize(a: Assessment, use_llm: bool = True) -> tuple[str, str, str]:
     except ImportError:
         return fallback, "template", ("The Gemini library isn't installed. In the project folder run "
                                       "`pip install -r requirements.txt` (or `uv sync`), then restart the app.")
-    model = os.getenv("SUMMARY_MODEL", DEFAULT_MODEL)
-    try:
-        # timeout is in milliseconds: give up after 30 seconds rather than
-        # leave the page spinning.
-        client = genai.Client(api_key=api_key, http_options=types.HttpOptions(timeout=30_000))
-        resp = client.models.generate_content(
-            model=model,
-            contents=_evidence_for_llm(a),          # the finished assessment, as JSON
-            config=types.GenerateContentConfig(
-                system_instruction=SYSTEM_PROMPT,   # the house rules for the writer
-                temperature=0.3,                    # low = plain, consistent wording
-            ),
-        )
-    except Exception as e:   # any problem at all (network, bad key, free-tier limit hit): use the template
-        # Keep the error's own words (they say what went wrong) but cut them short.
-        detail = " ".join(str(e).split())[:300]
-        return fallback, "template", f"Gemini error ({model}): {type(e).__name__}: {detail}"
-    # resp.text is empty (None) if Gemini blocked the reply or wrote nothing.
-    text = (resp.text or "").strip()
-    if not text:
-        return fallback, "template", f"Gemini ({model}) sent back no text, so the template was used."
-    return text, model, ""
+    # The models to try: the one you chose (if any) first, then our list,
+    # skipping repeats.
+    chosen = (os.getenv("SUMMARY_MODEL") or "").strip()
+    models = list(dict.fromkeys([m for m in [chosen, *FALLBACK_MODELS] if m]))
+    # timeout is in milliseconds: give up after 30 seconds rather than
+    # leave the page spinning.
+    client = genai.Client(api_key=api_key, http_options=types.HttpOptions(timeout=30_000))
+    not_found = []
+    for model in models:
+        try:
+            resp = client.models.generate_content(
+                model=model,
+                contents=_evidence_for_llm(a),          # the finished assessment, as JSON
+                config=types.GenerateContentConfig(
+                    system_instruction=SYSTEM_PROMPT,   # the house rules for the writer
+                    temperature=0.3,                    # low = plain, consistent wording
+                ),
+            )
+        except Exception as e:
+            # 404 = Google doesn't know this model name (renamed or retired):
+            # try the next one on the list.
+            if getattr(e, "code", None) == 404:
+                not_found.append(model)
+                continue
+            # Any other problem (network, bad key, free-tier limit hit) would
+            # be the same for every model, so stop and use the template.
+            # Keep the error's own words (they say what went wrong) but cut them short.
+            detail = " ".join(str(e).split())[:300]
+            return fallback, "template", f"Gemini error ({model}): {type(e).__name__}: {detail}"
+        # resp.text is empty (None) if Gemini blocked the reply or wrote nothing.
+        text = (resp.text or "").strip()
+        if not text:
+            return fallback, "template", f"Gemini ({model}) sent back no text, so the template was used."
+        return text, model, ""
+    return fallback, "template", ("Google didn't recognise any of these model names: " + ", ".join(not_found)
+                                  + ". Set SUMMARY_MODEL to a current one (see README).")

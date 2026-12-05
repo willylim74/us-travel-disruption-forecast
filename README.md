@@ -62,11 +62,17 @@ card:
      `GEMINI_API_KEY = "your-key"`. Git is set to ignore that file, so the key is never uploaded.
 
 The free tier has a daily limit on requests (Google shows yours in AI Studio), which a few test
-trips won't come close to. If the limit is ever hit, the app quietly falls back to the template
-summary. Note that on the free tier Google may use what you send to improve its products; here
-that is only the finished risk result, no personal data. The model defaults to
-`gemini-flash-latest`, a name Google keeps pointed at its newest free Flash model; to pin an exact
-one, set `SUMMARY_MODEL` (for example `SUMMARY_MODEL=gemini-3.5-flash`).
+trips won't come close to. If the limit is ever hit, the app falls back to the template summary
+and says why in small print under it. Note that on the free tier Google may use what you send to
+improve its products; here that is only the finished risk result, no personal data.
+
+Which model: the app tries `gemini-3.5-flash`, then `gemini-3.1-flash-lite`, then `gemini-2.5-flash`
+(all free), moving on whenever Google says a name doesn't exist, since Google renames models now
+and then. To pick one yourself, set `SUMMARY_MODEL` the same way as the key (for example the line
+`SUMMARY_MODEL = "gemini-3.5-flash"` in `.streamlit/secrets.toml`). To see the names your key can
+use, run:
+`python -c "from google import genai; [print(m.name) for m in genai.Client().models.list()]"`
+(with `GEMINI_API_KEY` set in that terminal).
 
 **Typical pattern from past flights** (a switch in the sidebar) is the [stretch goal](#stretch-goal-typical-pattern-from-past-flights):
 a model trained on real US flight records. It is on whenever the trained model files are in
