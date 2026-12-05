@@ -7,7 +7,8 @@ is missing and the notebook shows "Observation pending".
 
 OBS keys match the obs("...") calls in build_notebook.py. Numbers quoted
 here were read from the executed notebooks of GitHub Actions runs
-47525068898 and later (exploration) and 47531795111 (baselines), 2026-12-05.
+47525068898 and later (exploration), 47531795111 (baselines) and
+47534496762 (tuning and the one-time test), 2026-12-05.
 """
 
 SUMMARY = """
@@ -46,6 +47,16 @@ average (23.4%), computed from the data each time the model is trained.
 predicting the average (0.1865). The spreadsheet-style route x month rate did *worse* than the
 average (0.1895), because last year's same-month rates don't carry over well. The models predict
 slightly too high on average (by about 1.5 points) and over-state the riskiest flights.
+
+**Tuning and the final test.** Tuning did not help: the best of 20 tuned settings scored worse on
+validation (Brier 0.1757) than the standard settings (0.1741), so the frozen rules kept standard
+gradient boosting. Re-trained on October 2024 to June 2026 and graded once on July to September
+2026, it scored **Brier 0.1916 (95% range 0.1849 to 0.1977), ROC AUC 0.704**, clearly better than
+predicting the average (0.2162). But those three months were unusually bad: 30.4% of flights were
+late against 23.6% in the training period, and the model predicted 25.9% on average. It ranks
+flights well, but **it under-states the level in a bad season**, by 6 to 7 points in August and
+September. That is the limit found in the exploration: history can say which routes and times are
+worse, not how bad a particular season will be.
 """
 SYNTHESIS = """
 ### About the data
@@ -270,6 +281,58 @@ OBS: dict[str, str] = {
         "prediction is 1.7 points above reality, just inside the 2-point flag, so no flag is "
         "raised. The rules admit and exclude what they should; no good family of models is "
         "shut out. A re-run reproduced the frozen baseline table exactly (largest difference 0)."
+    ),
+    "guard": (
+        "The guard passes: every baseline score in this run matches the frozen table exactly "
+        "(largest difference 0 on every column). When one score is nudged by 1%, the guard "
+        "correctly fails, with the Brier difference at about 10 times the tolerance. So it can "
+        "tell a real change from rounding noise."
+    ),
+    "tuning": (
+        "The 20 candidates took 20.8 minutes on GitHub's 2-core machine. Their validation Brier "
+        "ranged from 0.17505 to 0.17680, a narrow spread: the settings matter little. The best "
+        "four all used a **6-month recency half-life** (newer months count more), with moderate "
+        "tree sizes and learning rates around 0.10 to 0.13. The best subsample candidate (0.17505) "
+        "is already slightly worse than the standard-settings model trained on all training "
+        "flights (0.17414)."
+    ),
+    "tuned_vs_baselines": (
+        "**Tuning did not help.** The best settings, re-trained on all training flights, scored "
+        "Brier 0.1757 on validation, worse than the standard gradient boosting (0.1741) and even "
+        "logistic regression (0.1750). Its route-month error also rose (7.0 vs 6.5 points). The "
+        "likely reason is the 6-month recency weight: with all the training flights, it leans hard "
+        "on October 2025 to March 2026, which included an unusually bad autumn, and that does not "
+        "carry over to spring. On the smaller subsample the same weighting looked slightly "
+        "helpful. We report this plainly rather than search further; the plan allowed one round."
+    ),
+    "selection": (
+        "Applying the frozen rules: the two simple baselines are not eligible; of the three real "
+        "models, standard **gradient boosting** has the lowest Brier (0.17414), and neither "
+        "simpler model is within the 0.0005 tie margin (logistic regression is 0.0009 behind). "
+        "Its average prediction is 1.7 points above the validation rate, inside the 2-point flag. "
+        "So the final model is gradient boosting with the library's standard settings."
+    ),
+    "test": (
+        "**The one-time test (July to September 2026, 768,239 flights), saved on its first run:** "
+        "the chosen model scored Brier 0.1916 (95% range 0.1849 to 0.1977), ROC AUC 0.704 and PR "
+        "AUC 0.487 (no-skill level 0.304). It beats the overall rate by 0.021 to 0.029 Brier "
+        "(95% range, entirely below zero, so the gain is real) and logistic regression by about "
+        "0.005. Ranking was even better than on validation. **But the test season was unusually "
+        "bad: 30.4% of flights were late**, against 23.6% in the training months, and the model "
+        "predicted 25.9% on average, 4.5 points too low (more than the 2-point flag used on "
+        "validation). Every model under-predicted, because none of them can know a season will be "
+        "worse than the past. The route-month error was 6.4 points, against 8.7 for the overall rate."
+    ),
+    "test_detail": (
+        "July was predicted almost exactly (32.7% predicted, 33.4% actual). August (25.1% vs "
+        "31.2%) and September (19.4% vs 26.2%) were under-predicted by 6 to 7 points: the model "
+        "expected the usual late-summer improvement, which did not come in 2026. The calibration "
+        "curve sits below the actual rates in the middle range by 3 to 9 points, but keeps the right "
+        "order: flights it rated riskier really were later more often. **Following the post-test "
+        "rule, nothing is changed on this evidence.** Recalibration or a level adjustment could only "
+        "be tried on the validation months, would be reported next to this result, and is Willy's "
+        "decision. For the app, the honest message is: treat the percentage as a typical pattern "
+        "that can be several points low in a bad season."
     ),
     "split": (
         "Training covers 18 months (October 2024 to March 2026, 4.52 million flights, 23.4% late) "

@@ -1,0 +1,131 @@
+{
+ "run_at": "2026-12-05T15:38:45+00:00",
+ "final_model": "gradient boosting",
+ "trained_on": "2024-10 to 2026-06",
+ "flights": 768239,
+ "scores": [
+  {
+   "model": "gradient boosting",
+   "role": "chosen",
+   "brier": 0.19164533303674477,
+   "brier_low": 0.184907427685034,
+   "brier_high": 0.19766032094268013,
+   "brier_vs_overall_low": -0.028720008329487984,
+   "brier_vs_overall_high": -0.020679663339849753,
+   "roc_auc": 0.7041004557731907,
+   "pr_auc": 0.48651791278773276,
+   "log_loss": 0.5655315462617884,
+   "mean_predicted": 0.2590978586000824,
+   "actual_rate": 0.3039314588298693,
+   "route_month_error_pts": 6.439512712692369
+  },
+  {
+   "model": "overall rate",
+   "role": "reference",
+   "brier": 0.21615237273482327,
+   "brier_low": 0.20732771621351279,
+   "brier_high": 0.2256212509376007,
+   "brier_vs_overall_low": 0.0,
+   "brier_vs_overall_high": 0.0,
+   "roc_auc": 0.5,
+   "pr_auc": 0.3039314588298693,
+   "log_loss": 0.6261728204126858,
+   "mean_predicted": 0.23614321817261044,
+   "actual_rate": 0.3039314588298693,
+   "route_month_error_pts": 8.690351309048573
+  },
+  {
+   "model": "route x month rate",
+   "role": "reference",
+   "brier": 0.21304106866208972,
+   "brier_low": 0.20461287687342225,
+   "brier_high": 0.22078070849365133,
+   "brier_vs_overall_low": -0.005956634575946556,
+   "brier_vs_overall_high": -0.0005812753254019416,
+   "roc_auc": 0.5696142388001127,
+   "pr_auc": 0.35413445842480334,
+   "log_loss": 0.6212740913725419,
+   "mean_predicted": 0.259192618767516,
+   "actual_rate": 0.3039314588298693,
+   "route_month_error_pts": 7.81033788625169
+  },
+  {
+   "model": "logistic regression",
+   "role": "reference",
+   "brier": 0.19646817333258695,
+   "brier_low": 0.18904315291161494,
+   "brier_high": 0.20302905981709707,
+   "brier_vs_overall_low": -0.023516815440631365,
+   "brier_vs_overall_high": -0.016329661269800046,
+   "roc_auc": 0.6788130350162893,
+   "pr_auc": 0.46006961562643733,
+   "log_loss": 0.5774279756725206,
+   "mean_predicted": 0.2589569064157469,
+   "actual_rate": 0.3039314588298693,
+   "route_month_error_pts": 6.575918856557513
+  }
+ ],
+ "by_month": [
+  {
+   "month": 7,
+   "flights": 266461,
+   "actual": 0.33448422095541186,
+   "predicted": 0.326724377578091
+  },
+  {
+   "month": 8,
+   "flights": 257769,
+   "actual": 0.31191493158603245,
+   "predicted": 0.25119191651833556
+  },
+  {
+   "month": 9,
+   "flights": 244009,
+   "actual": 0.2621337737542468,
+   "predicted": 0.19360058969225796
+  }
+ ],
+ "calibration": [
+  {
+   "predicted": 0.0858483116737779,
+   "actual": 0.09426741643236489
+  },
+  {
+   "predicted": 0.12069011373239034,
+   "actual": 0.14101996719860463
+  },
+  {
+   "predicted": 0.1481844052893708,
+   "actual": 0.1717647671361258
+  },
+  {
+   "predicted": 0.1762262772825011,
+   "actual": 0.20976790804837092
+  },
+  {
+   "predicted": 0.20754919608606828,
+   "actual": 0.2536382807008409
+  },
+  {
+   "predicted": 0.24439484143102194,
+   "actual": 0.3090130431386842
+  },
+  {
+   "predicted": 0.28864529733058425,
+   "actual": 0.37097781943142766
+  },
+  {
+   "predicted": 0.3442593619831483,
+   "actual": 0.4287090307968656
+  },
+  {
+   "predicted": 0.4211653937158667,
+   "actual": 0.4947801411054125
+  },
+  {
+   "predicted": 0.5540210768377409,
+   "actual": 0.5653832135790898
+  }
+ ],
+ "minutes": 1.2
+}

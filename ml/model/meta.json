@@ -1,0 +1,16 @@
+{
+ "model": "gradient boosting",
+ "params": "library defaults",
+ "features": [
+  "origin",
+  "dest",
+  "airline",
+  "month",
+  "dow",
+  "hour"
+ ],
+ "trained_on": "2024-10 to 2026-06",
+ "flights": 5290027,
+ "normal_late_rate": 0.2361,
+ "sklearn_version": "1.9.1"
+}
