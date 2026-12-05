@@ -18,7 +18,7 @@ requires-python = ">=3.12,<3.14"
 dependencies = [
     "streamlit>=1.45",
     "requests>=2.31",
-    "anthropic>=0.70",   # optional at run time: only used when ANTHROPIC_API_KEY is set
+    "google-genai>=1.50",   # optional at run time: only used when GEMINI_API_KEY is set
     # The "typical pattern" source (core/sources/history.py) loads the trained
     # delay model. Saved models only load in the same scikit-learn version they
     # were trained with, so this is pinned exactly, matching the ml group below.

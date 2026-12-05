@@ -1,0 +1,77 @@
+"""
+Tests for the optional AI-written summary (core/summarize.py).
+
+These never call Google: we swap in a pretend Gemini client that records
+what it was asked and hands back a canned reply. That lets us check our side
+of the conversation (key handling, model choice, falling back to the
+template) without a key and without the internet.
+"""
+from types import SimpleNamespace
+
+import pytest
+from google import genai
+
+from core import assess_trip
+from core import summarize as summ
+from core.demo import DEMO_TODAY, demo_mode
+
+
+@pytest.fixture
+def assessment():
+    with demo_mode():
+        return assess_trip("JFK", "SFO", "tomorrow", today=DEMO_TODAY, use_llm=False)
+
+
+CANNED = "Storm in New York: expect delays. Rebook early."
+
+
+class FakeClient:
+    """Stands in for genai.Client. Set `reply` (text) or `error` before use."""
+    reply, error, calls = CANNED, None, []
+
+    def __init__(self, api_key=None, http_options=None):
+        FakeClient.calls.append({"api_key": api_key})
+        self.models = SimpleNamespace(generate_content=self._generate)
+
+    def _generate(self, model, contents, config):
+        FakeClient.calls.append({"model": model, "contents": contents,
+                                 "system": config.system_instruction})
+        if FakeClient.error:
+            raise FakeClient.error
+        return SimpleNamespace(text=FakeClient.reply)
+
+
+@pytest.fixture(autouse=True)
+def fake_gemini(monkeypatch):
+    FakeClient.reply, FakeClient.error, FakeClient.calls = CANNED, None, []
+    monkeypatch.setattr(genai, "Client", FakeClient)
+    monkeypatch.delenv("SUMMARY_MODEL", raising=False)
+
+
+def test_no_key_uses_template(monkeypatch, assessment):
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    text, by = summ.summarize(assessment)
+    assert by == "template" and FakeClient.calls == []
+
+
+def test_key_uses_gemini_with_finished_result(monkeypatch, assessment):
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    text, by = summ.summarize(assessment)
+    assert (text, by) == (FakeClient.reply, summ.DEFAULT_MODEL)
+    call = FakeClient.calls[-1]
+    assert FakeClient.calls[0]["api_key"] == "test-key"
+    assert assessment.level in call["contents"]          # the model is told the final level
+    assert "ALREADY been scored" in call["system"]
+
+
+def test_model_can_be_chosen(monkeypatch, assessment):
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    monkeypatch.setenv("SUMMARY_MODEL", "gemini-3.5-flash")
+    assert summ.summarize(assessment)[1] == "gemini-3.5-flash"
+
+
+@pytest.mark.parametrize("reply, error", [(None, None), ("  ", None), ("x", RuntimeError("429 quota"))])
+def test_empty_reply_or_error_falls_back(monkeypatch, assessment, reply, error):
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    FakeClient.reply, FakeClient.error = reply, error
+    assert summ.summarize(assessment) == (summ.template_summary(assessment), "template")
