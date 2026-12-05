@@ -1,0 +1,12 @@
+# Store these files with Unix line endings everywhere, so a notebook or
+# script edited on Windows does not show every line as changed.
+*.py text eol=lf
+*.ipynb text eol=lf
+*.sh text eol=lf
+*.md text eol=lf
+*.toml text eol=lf
+*.json text eol=lf
+*.csv text eol=lf
+uv.lock text eol=lf
+*.parquet binary
+*.joblib binary

@@ -1,0 +1,47 @@
+# pyproject.toml - the project's "ingredients list" for uv, a fast Python
+# package manager. It says which Python and which libraries the project
+# needs. `uv lock` then writes uv.lock: the EXACT version of every library
+# (and of their own dependencies), so every machine installs the same thing.
+#
+#   uv sync --frozen                 # the app + tests, exactly as locked
+#   uv sync --frozen --group ml      # ...plus the data-science tools for ml/
+#
+# requirements.txt is kept for people who use plain pip and for hosting
+# services that expect it. It covers the app only.
+
+[project]
+name = "us-travel-disruption-forecast"
+version = "0.2.0"
+description = "Travel disruption check for US routes, with an optional historical delay model (stretch goal)."
+readme = "README.md"
+requires-python = ">=3.12,<3.14"
+dependencies = [
+    "streamlit>=1.40",
+    "requests>=2.31",
+    "anthropic>=0.70",   # optional at run time: only used when ANTHROPIC_API_KEY is set
+]
+
+[dependency-groups]
+dev = ["pytest>=8"]
+# Everything the historical delay model needs: download the data, explore it
+# in a notebook, train and grade models. Not needed to run the core app.
+ml = [
+    "pandas>=2.2",
+    "pyarrow>=15",
+    "numpy>=2.0",
+    "scipy>=1.13",
+    "scikit-learn==1.9.1",   # pinned exactly: a saved model loads reliably only in the version that trained it
+    "matplotlib>=3.9",
+    "seaborn>=0.13",
+    "jupyter>=1.1",
+    "nbformat>=5.10",        # builds the notebook from a script
+    "nbclient>=0.10",        # runs the notebook cell by cell, saving after each cell
+]
+
+[tool.uv]
+default-groups = ["dev"]
+package = false              # this is an app, not a library to publish
+
+[tool.pytest.ini_options]
+pythonpath = ["."]           # lets `pytest -q` find the core package from the project folder
+testpaths = ["tests"]
