@@ -39,7 +39,7 @@ for the final test; this notebook explores the other 5.29 million.
 usually worse"), but its percentage for a specific future month will often be several points off.
 It should be presented as a typical pattern, not a forecast. The app's "normal" late rate, below
 which history adds no risk points, was planned at 20%; it is now set to the training months'
-average (about 23%), computed from the data each time the model is trained.
+average (23.4%), computed from the data each time the model is trained.
 """
 SYNTHESIS = """
 ### About the data
@@ -218,6 +218,12 @@ OBS: dict[str, str] = {
         "only 40% of route-months would earn 0 points, 47% would earn a few points and 12.9% would "
         "reach Moderate on history alone. If \"normal\" should mean \"no extra risk\", the anchor "
         "should sit near the real average; the next cell applies that decision."
+    ),
+    "anchor_train": (
+        "The training months (October 2024 to March 2026) average 23.4% late, so that becomes "
+        "\"normal\". With it, 58.4% of route-months earn 0 points from history (up from 40.4%), "
+        "34.5% earn a few points and 7.1% reach Moderate on history alone (down from 12.9%). "
+        "History now adds points only where a route is clearly worse than usual for that month."
     ),
     "split": (
         "Training covers 18 months (October 2024 to March 2026, 4.52 million flights, 23.4% late) "
