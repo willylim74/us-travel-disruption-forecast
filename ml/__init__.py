@@ -1,0 +1,15 @@
+"""
+ml/ - STRETCH GOAL: learn "how often is this route late?" from past flights.
+
+Everything in this folder is OPTIONAL and separate from the core app (core/).
+The core answers "is something going wrong now, or in the forecast?". This
+folder will add a different kind of evidence: what usually happens on a
+route, in a given month and weekday, judged from real US flight records.
+
+Start with PROJECT.md: the goal, the rules we agreed before looking at any
+data, and which files each way of running the project needs.
+
+Files so far:
+    PROJECT.md    - project card, decision contract, run modes, open items
+    fetch_bts.py  - downloads the flight records into ml/data/ (not committed)
+"""

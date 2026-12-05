@@ -4,3 +4,14 @@ __pycache__/
 .env
 .pytest_cache/
 .streamlit/secrets.toml
+
+# --- ML stretch goal (ml/) ---
+# Downloaded flight records: large, and re-created by `python -m ml.fetch_bts`.
+ml/data/
+# Resumable-run checkpoints: never shipped.
+ml/checkpoints/
+.ipynb_checkpoints/
+# Throwaway outputs from quick smoke runs.
+ml/outputs_smoke/
+# NOT ignored on purpose (a fresh clone needs them, see ml/PROJECT.md):
+#   ml/outputs/, ml/model/, ml/delay_model.ipynb
