@@ -50,7 +50,7 @@ def code(text: str) -> None:
 
 
 def obs(key: str) -> None:
-    CELLS.append(("markdown", "**What this shows.** " + OBS.get(key, PENDING)))
+    CELLS.append(("markdown", "**What this shows.** " + (OBS.get(key) or PENDING)))
 
 
 md("""
@@ -291,6 +291,15 @@ print(f"{df['airline'].nunique()} airlines, {df['origin'].nunique()} origins, {d
 NUMBERS.update(airlines=int(df["airline"].nunique()), airports=int(df["origin"].nunique()), routes=int(df["route"].nunique()))
 ''')
 obs("univariate")
+code('''
+# Do all airlines report in every month? An airline that stops or starts reporting matters for a
+# model that learns per-airline patterns.
+present = df.groupby("airline")["date"].agg(first="min", last="max", flights="size")
+present["months"] = df.groupby("airline")["date"].apply(lambda d: d.dt.to_period("M").nunique())
+present["first"], present["last"] = present["first"].dt.strftime("%Y-%m"), present["last"].dt.strftime("%Y-%m")
+present.sort_values("flights", ascending=False)
+''')
+obs("airlines_present")
 
 md("## 7. Each feature against the label")
 md("""
@@ -405,7 +414,9 @@ code('''
 df["year"] = df["date"].dt.year
 yr = df.groupby(["route", "month", "year"])["late"].agg(["mean", "size"]).reset_index()
 yr = yr[yr["size"] >= 100]
-pairs = yr.pivot_table(index=["route", "month"], columns="year", values="mean").dropna()
+# One column per year. Each comparison below keeps only the route-months present in BOTH of its years
+# (2024 only has Oct-Dec and 2026 only Jan-Jun, so no route-month has all three).
+pairs = yr.pivot_table(index=["route", "month"], columns="year", values="mean")
 rows = []
 for a, b in [(2024, 2025), (2025, 2026)]:
     if a in pairs and b in pairs:
