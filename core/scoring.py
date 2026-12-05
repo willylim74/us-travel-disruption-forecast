@@ -94,6 +94,37 @@ def confidence_for(days_out: int, sources: list[SourceResult]) -> tuple[str, lis
     return level, reasons
 
 
+# ------------------------------------------------------------ BLIND SPOTS
+# "No bad weather found" only means "Low risk" if we actually managed to
+# LOOK at the weather. If every weather source for an airport failed (the
+# internet is down, the services are busy), we found nothing because we
+# saw nothing. Calling that "Low, travel as planned" would be the most
+# dangerous mistake this tool could make, so we check for it explicitly.
+WEATHER_SOURCES = {"NWS Alerts", "NWS Forecast", "Open-Meteo"}
+UNKNOWN = "Unknown"   # the level we show when we couldn't look
+
+
+def unchecked_airports(airports: list[str], sources: list[SourceResult]) -> list[str]:
+    """Airports where weather sources were due to check the date, but none answered.
+
+    A source that was skipped on purpose (the date is beyond its range) was
+    never due to check, so it doesn't count either way. Beyond every
+    forecast range nothing is due, and the page already says "Not known yet".
+    """
+    blind = []
+    for ap in airports:
+        due = [r for r in sources if r.airport == ap and r.source in WEATHER_SOURCES
+               and not (r.ok and r.skipped_reason)]
+        if due and not any(r.ok for r in due):
+            blind.append(ap)
+    return blind
+
+
+def blind_spot_warning(blind: list[str]) -> str:
+    return (f"Live weather for {' and '.join(blind)} could not be checked, so this is NOT an all-clear. "
+            "Check weather.gov and the airline's flight status yourself before travel, or try again shortly.")
+
+
 # ---------------------------------------------------------------- ACTIONS
 # A standard playbook per risk level, then specific advice from the evidence.
 PLAYBOOK = {

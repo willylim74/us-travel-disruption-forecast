@@ -72,11 +72,26 @@ def assess_trip(origin: str, destination: str, when: Union[str, date],
     confidence, conf_reasons = scoring.confidence_for(days_out, sources)
     actions = scoring.actions_for(level, signals, days_out)
 
+    # Blind spots: if we couldn't see the weather at one end of the trip,
+    # "nothing found" means "nothing seen", not "safe". Evidence we DID
+    # find still counts (a ground stop is still a ground stop), but a
+    # "Low" becomes "Unknown", confidence drops to the bottom, and the
+    # first action tells the reader to check by hand.
+    unchecked = scoring.unchecked_airports([o_ap.iata, d_ap.iata], sources)
+    if unchecked:
+        if level == "Low":
+            level = scoring.UNKNOWN
+            actions = []   # drop "No action needed. Travel as planned."
+        actions = [scoring.blind_spot_warning(unchecked)] + actions
+        confidence = "Very low"
+        conf_reasons.append("No weather source answered for " + " and ".join(unchecked) +
+                            ", so a storm there would be missed.")
+
     result = Assessment(
         origin=o_ap, destination=d_ap, travel_date=travel_date, days_out=days_out,
         score=score, level=level, confidence=confidence, confidence_reasons=conf_reasons,
         actions=actions, signals=signals, sources=sources,
-        endpoint_scores=[o_score, d_score], resolution_notes=notes,
+        endpoint_scores=[o_score, d_score], resolution_notes=notes, unchecked_airports=unchecked,
         generated_at=datetime.now(timezone.utc),
     )
 

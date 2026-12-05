@@ -28,7 +28,8 @@ st.set_page_config(page_title="Travel Disruption Check", page_icon="✈️", lay
 
 # Colours for each risk level, so the headline can be read at a glance.
 LEVEL_STYLE = {"Low": ("🟢", "green"), "Moderate": ("🟡", "orange"),
-               "High": ("🟠", "red"), "Severe": ("🔴", "red")}
+               "High": ("🟠", "red"), "Severe": ("🔴", "red"),
+               "Unknown": ("⚪", "gray")}   # the weather couldn't be checked: never shown as green
 
 st.title("✈️ US travel disruption check")
 st.caption("Pick a US route and date. The tool checks live airport status and weather from "
@@ -169,9 +170,20 @@ elif beyond_forecast:
     st.warning(f"**No weather forecast covers {a.travel_date:%a %b %d} yet.** Forecasts reach about "
                f"{FORECAST_HORIZON_DAYS} days ahead, so there is nothing to assess this far out. "
                f"This is not a 'low risk' result. Check again from **{recheck_from:%a %b %d}**.")
+elif a.level == "Unknown":
+    # Every weather source failed for at least one airport. We found nothing
+    # because we couldn't look, so we say that, in red, instead of "Low".
+    m1.metric("Risk", "⚪ Can't assess")
+    m2.metric("Score", "–")
+    st.error(f"**Live weather for {' and '.join(a.unchecked_airports)} could not be checked.** "
+             "This is not an all-clear. See *Sources checked* below for what failed, then try again "
+             "or check weather.gov and the airline yourself.")
 else:
     m1.metric("Risk", f"{icon} {a.level}")
     m2.metric("Score", f"{a.score}/100")
+    if a.unchecked_airports:   # evidence found, but one end of the trip is a blind spot
+        st.warning(f"Live weather for {' and '.join(a.unchecked_airports)} could not be checked, "
+                   "so the real risk may be higher than shown.")
 m3.metric("Confidence", a.confidence)
 
 if not beyond_forecast:   # the normal summary would wrongly read as "all clear"

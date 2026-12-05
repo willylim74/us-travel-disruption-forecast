@@ -178,3 +178,52 @@ def test_city_lookup_failure_is_a_friendly_error(monkeypatch):
     monkeypatch.setattr(airports, "get_json", broken)
     with pytest.raises(ValueError, match="Couldn't look up 'Boise'"):
         airports.resolve("Boise")
+
+
+# ---------------------------------------------------------- blind spots
+def _all_down(url, params, parse):
+    raise http.SourceError("network error: ProxyError")
+
+
+def test_everything_down_is_unknown_not_low():
+    # The worst possible mistake: the internet is down, nothing is found,
+    # and the tool says "Low, travel as planned". It must say "Unknown".
+    http.set_offline_responder(_all_down)
+    try:
+        a = assess_trip("JFK", "SFO", "tomorrow", today=TODAY, use_llm=False)
+    finally:
+        http.set_offline_responder(None)
+    assert a.level == "Unknown" and a.confidence == "Very low"
+    assert a.unchecked_airports == ["JFK", "SFO"]
+    assert "No action needed" not in " ".join(a.actions)
+    assert "could not be checked" in a.actions[0]
+    assert "risk unknown" in a.summary
+
+
+def test_one_end_blind_keeps_found_evidence():
+    # Weather at SFO can't be checked, but the JFK storm was found: keep the
+    # real level (High), add the warning, and drop confidence to the bottom.
+    def sfo_weather_down(url, params, parse):
+        from core.demo import responder
+        sfo = AIRPORTS["SFO"]
+        if str(sfo.lat)[:6] in str(params.get("point", "")) + str(params.get("latitude", "")) + url:
+            raise http.SourceError("HTTP 503")
+        return responder(url, params, parse)
+    http.set_offline_responder(sfo_weather_down)
+    try:
+        a = assess_trip("JFK", "SFO", "tomorrow", today=TODAY, use_llm=False)
+    finally:
+        http.set_offline_responder(None)
+    assert a.unchecked_airports == ["SFO"]
+    assert a.level == "High" and a.confidence == "Very low"
+    assert "SFO could not be checked" in a.actions[0]
+
+
+def test_far_future_is_not_a_blind_spot():
+    # Beyond the forecasts, sources are skipped on purpose, not failed.
+    http.set_offline_responder(_all_down)
+    try:
+        a = assess_trip("JFK", "SFO", "2027-01-30", today=TODAY, use_llm=False)
+    finally:
+        http.set_offline_responder(None)
+    assert a.unchecked_airports == []

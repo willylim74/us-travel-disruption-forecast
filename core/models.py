@@ -103,7 +103,8 @@ class Assessment:
     travel_date: date
     days_out: int                   # 0 = today, 1 = tomorrow, ...
     score: int                      # 0-100 overall risk score
-    level: str                      # the score in words: Low | Moderate | High | Severe
+    level: str                      # the score in words: Low | Moderate | High | Severe,
+                                    #   or Unknown when the weather couldn't be checked (see below)
     confidence: str                 # how much to trust it: High | Medium | Low | Very low
     confidence_reasons: list[str]   # why we chose that confidence
     actions: list[str]              # what the traveller should do
@@ -111,6 +112,7 @@ class Assessment:
     sources: list[SourceResult]     # which sources answered and which did not
     endpoint_scores: list[EndpointScore]
     resolution_notes: list[str]     # assumptions we made, e.g. "'NYC' mapped to JFK"
+    unchecked_airports: list[str] = field(default_factory=list)  # airports whose weather no source could check
     summary: str = ""               # a short paragraph for humans
     summary_by: str = "template"    # who wrote it: "template" (fixed wording) or an AI model's name
     summary_note: str = ""          # if AI was asked for but not used, the reason why
