@@ -327,7 +327,7 @@ OBS: dict[str, str] = {
         "July was predicted almost exactly (32.7% predicted, 33.4% actual). August (25.1% vs "
         "31.2%) and September (19.4% vs 26.2%) were under-predicted by 6 to 7 points: the model "
         "expected the usual late-summer improvement, which did not come in 2026. The calibration "
-        "curve sits below the actual rates in the middle range by 3 to 8 points, but keeps the right "
+        "curve sits below the actual rates in the middle range by 3 to 9 points, but keeps the right "
         "order: flights it rated riskier really were later more often. **Following the post-test "
         "rule, nothing is changed on this evidence.** Recalibration or a level adjustment could only "
         "be tried on the validation months, would be reported next to this result, and is Willy's "
