@@ -143,7 +143,7 @@
    "mean_predicted": 0.2643,
    "actual_rate": 0.2476,
    "route_month_error_pts": 6.4905,
-   "fit_seconds": 44.7
+   "fit_seconds": 45.1
   }
  ],
  "baseline_winner": "gradient boosting"

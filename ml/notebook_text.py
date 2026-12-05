@@ -262,6 +262,15 @@ OBS: dict[str, str] = {
         "route averages, which sit mostly in the well-calibrated middle range, but the high end "
         "is worth fixing in tuning."
     ),
+    "rules_check": (
+        "With rule 2 as updated, the bar is the overall rate (Brier 0.18647), the better of the two "
+        "simple baselines. Both simple baselines are correctly not eligible, and both real models "
+        "clear the bar. The rules pick **gradient boosting**: it has the lowest Brier, and logistic "
+        "regression (0.17504) is 0.0009 behind, outside the 0.0005 tie margin. Its average "
+        "prediction is 1.7 points above reality, just inside the 2-point flag, so no flag is "
+        "raised. The rules admit and exclude what they should; no good family of models is "
+        "shut out. A re-run reproduced the frozen baseline table exactly (largest difference 0)."
+    ),
     "split": (
         "Training covers 18 months (October 2024 to March 2026, 4.52 million flights, 23.4% late) "
         "and validation the next 3 (April to June 2026, 772,353 flights, 24.8% late). Validation "

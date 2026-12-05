@@ -804,6 +804,287 @@ with 95% confidence ranges, alongside the untuned version and the route x month 
 """)
 
 md("""
+# Part 3: Tuning and the one-time test
+
+We now follow the tuning plan in section 20 exactly, apply the frozen rules from section 19, and
+only then open the locked test months, once.
+""")
+
+md("## 21. Check that the baselines haven't drifted")
+md("""
+Before tuning, a *guard* re-checks that the baselines computed in this run still match the table
+frozen on the first real run, within the agreed tolerance (relative 1e-3 plus absolute 1e-6). If
+something changed underneath us (data, library version, a code edit), we want to know before
+comparing anything. The guard is tested both ways: it must pass on the real table and fail when one
+number is nudged by 1%.
+""")
+code('''
+GUARD_COLS = ["brier", "log_loss", "roc_auc", "pr_auc", "mean_predicted", "actual_rate"]
+
+
+def baseline_guard(current, frozen_table, rtol=1e-3, atol=1e-6):
+    """True if every frozen model is present and every score matches within tolerance."""
+    missing = set(frozen_table.index) - set(current.index)   # subset check: new rows are allowed
+    assert not missing, f"models missing from this run: {missing}"
+    cur = current.loc[frozen_table.index, GUARD_COLS]
+    ref = frozen_table[GUARD_COLS]
+    worst = ((cur - ref).abs() / (atol + rtol * ref.abs())).max()
+    print("worst difference as a share of the tolerance, per column:")
+    print(worst.round(4).to_string())
+    return bool((worst <= 1).all())
+
+
+frozen_table = pd.read_csv(OUT_DIR / "baseline_results_frozen.csv", index_col="model")
+ok = baseline_guard(baseline, frozen_table)
+nudged = baseline.copy(); nudged.loc["gradient boosting", "brier"] *= 1.01
+fails_when_nudged = not baseline_guard(nudged, frozen_table)
+print(f"\\nGuard on this run: {'PASS' if ok else 'FAIL'};  guard on a 1%-nudged copy: "
+      f"{'correctly FAILS' if fails_when_nudged else 'wrongly passes'}")
+assert ok and fails_when_nudged
+NUMBERS["baseline_guard"] = {"pass": ok, "fails_when_nudged": fails_when_nudged}
+''')
+obs("guard")
+
+md("## 22. Tuning gradient boosting")
+md("""
+20 random combinations of settings, drawn from the ranges in section 20 with a fixed seed. Each is
+trained on the same random 1.5 million training flights and scored on the validation months. The
+*recency weight* option makes newer months count more: with a half-life of 6 months, a flight from
+6 months before the end of training counts half as much as the newest.
+""")
+code('''
+from scipy.stats import loguniform, randint
+from sklearn.model_selection import ParameterSampler
+
+SPACE = {
+    "learning_rate": loguniform(0.03, 0.3),
+    "max_leaf_nodes": randint(15, 256),
+    "min_samples_leaf": randint(20, 2001),
+    "l2_regularization": [0.0, 0.1, 1.0, 3.0, 10.0],
+    "half_life_months": [None, 6, 12],
+}
+N_CANDIDATES, TUNE_ROWS = 20, int(os.getenv("ML_TUNE_ROWS", 1_500_000))   # the smoke check uses fewer rows
+
+
+def recency_weight(dates, half_life, end):
+    if half_life is None:
+        return None
+    age_months = (end - dates).dt.days.to_numpy() / 30.44
+    return 0.5 ** (age_months / half_life)
+
+
+def make_gb(params):
+    model_params = {k: v for k, v in params.items() if k != "half_life_months"}
+    return make_pipeline(CategoryCoder(), HistGradientBoostingClassifier(
+        categorical_features=[f in CATEGORICAL for f in FEATURES], max_iter=1000, early_stopping=True,
+        random_state=SEED, **model_params))
+
+
+def fit_gb(params, frame):
+    w = recency_weight(frame["date"], params["half_life_months"], frame["date"].max())
+    kw = {} if w is None else {"histgradientboostingclassifier__sample_weight": w}
+    return make_gb(params).fit(frame[FEATURES], frame["late"].to_numpy(), **kw)
+
+
+tune_rows = train.sample(min(TUNE_ROWS, len(train)), random_state=SEED)
+trials = []
+t_tune = time.time()
+for i, params in enumerate(ParameterSampler(SPACE, n_iter=N_CANDIDATES, random_state=SEED)):
+    t0 = time.time()
+    m = fit_gb(params, tune_rows)
+    p = m.predict_proba(X_va)[:, 1]
+    trials.append({**params, "trees": int(m[-1].n_iter_), "brier": brier_score_loss(y_va, p),
+                   "roc_auc": roc_auc_score(y_va, p), "seconds": round(time.time() - t0, 1)})
+    print(f"  candidate {i + 1:2d}: Brier {trials[-1]['brier']:.5f}  trees {trials[-1]['trees']:4d}  "
+          f"{trials[-1]['seconds']:5.1f}s", flush=True)
+trials = pd.DataFrame(trials).sort_values("brier").reset_index(drop=True)
+trials.to_csv(OUT_DIR / "tuning_results.csv", index=False)
+NUMBERS["tuning_minutes"] = round((time.time() - t_tune) / 60, 1)
+trials.head(8).round(5)
+''')
+obs("tuning")
+code('''
+best_params = trials.iloc[0][list(SPACE)].to_dict()
+best_params = {k: (None if (k == "half_life_months" and pd.isna(v)) else v) for k, v in best_params.items()}
+for k in ("max_leaf_nodes", "min_samples_leaf"):
+    best_params[k] = int(best_params[k])
+if best_params["half_life_months"] is not None:
+    best_params["half_life_months"] = int(best_params["half_life_months"])
+print("Best settings on the subsample:", best_params)
+
+t0 = time.time()
+tuned = fit_gb(best_params, train)              # re-train the best settings on ALL training flights
+preds["tuned gradient boosting"] = tuned.predict_proba(X_va)[:, 1]
+row = grade("tuned gradient boosting", preds["tuned gradient boosting"], time.time() - t0)
+results = pd.concat([baseline, pd.DataFrame([row]).set_index("model")])
+results.to_csv(OUT_DIR / "results_validation.csv")
+NUMBERS["best_params"] = best_params
+NUMBERS["validation"] = results.round(4).reset_index().to_dict("records")
+results.round(4)
+''')
+obs("tuned_vs_baselines")
+
+md("## 23. Applying the frozen rules")
+code('''
+ORDER = REQUIRED + ["tuned gradient boosting"]    # simplest first; the tuned model is the most complex
+eligible, final_name = select(results)
+for m in results.index:
+    print(f"{m:24s} Brier {results.loc[m, 'brier']:.5f}  {'eligible' if m in eligible.index else 'not eligible'}")
+gap = (results.loc[final_name, "mean_predicted"] - results.loc[final_name, "actual_rate"]) * 100
+print(f"\\nChosen by the rules: {final_name}  (average prediction {gap:+.1f} pts vs actual"
+      f"{'; FLAGGED' if abs(gap) > 2 else ''})")
+NUMBERS["final_model"] = final_name
+''')
+obs("selection")
+
+md("""
+## 24. The one-time test
+
+The chosen model is re-trained on training **and** validation months (October 2024 to June 2026),
+then graded on the locked test months (July to September 2026). The result is saved the first time;
+if this notebook is run again, the saved result is shown instead of grading again, so the test can't
+be quietly repeated until it looks good. For context only, the simpler models are re-trained the
+same way and graded too.
+
+The 95% ranges come from a *bootstrap by day*: we re-draw whole days of flights at random, 1,000
+times, and see how much the scores move. Whole days, because flights on the same day share the same
+weather and so are not independent.
+
+If a better rule or model is noticed *after* seeing this test, it will not be adopted on the test's
+evidence: it would be re-checked on the validation months only, both results would be reported side
+by side, and the change would be disclosed with its date. Willy decides.
+""")
+code('''
+TEST_FILE = OUT_DIR / "test_result.json"
+full = pd.concat([train, val])
+
+if TEST_FILE.exists():
+    test_result = json.loads(TEST_FILE.read_text())
+    print(f"The test was already run on {test_result['run_at']}; showing the saved result, not grading again.")
+else:
+    t_test = time.time()
+    # Unlock the test months: read only those months' files, and build the same columns as section 5.
+    test_raw = pd.concat([pd.read_parquet(f) for f in files if any(f"{m.year}_{m.month:02d}" in f.name for m in test_months)],
+                         ignore_index=True)
+    test_raw["FlightDate"] = pd.to_datetime(test_raw["FlightDate"])
+    dep_t = test_raw["CRSDepTime"].astype(str).str.zfill(4)
+    test = pd.DataFrame({
+        "date": test_raw["FlightDate"], "origin": test_raw["Origin"], "dest": test_raw["Dest"],
+        "airline": test_raw["Reporting_Airline"], "month": test_raw["FlightDate"].dt.month,
+        "dow": test_raw["FlightDate"].dt.day_of_week, "hour": dep_t.str[:2].astype(int) % 24,
+    })
+    test["route"] = test["origin"] + "-" + test["dest"]
+    test["late"] = ((test_raw["ArrDel15"].fillna(0) == 1) | (test_raw["Cancelled"] == 1) | (test_raw["Diverted"] == 1)).astype(int)
+    assert len(test) == NUMBERS["test_flights"] and test["date"].min() > full["date"].max()
+    y_te = test["late"].to_numpy()
+
+    # The chosen model, re-trained on train + validation, graded once.
+    if final_name == "tuned gradient boosting":
+        final_model = fit_gb(best_params, full)
+    else:
+        final_model = REGISTRY[final_name]().fit(full[FEATURES], full["late"].to_numpy())
+    test_preds = {final_name: final_model.predict_proba(test[FEATURES])[:, 1]}
+    # References, for context only.
+    for name in REQUIRED:
+        if name != final_name:
+            test_preds[name] = REGISTRY[name]().fit(full[FEATURES], full["late"].to_numpy()).predict_proba(test[FEATURES])[:, 1]
+
+    # Bootstrap by day: per-day sums let us re-draw days cheaply.
+    day = test["date"].dt.normalize()
+    days = day.unique()
+    rng = np.random.default_rng(SEED)
+    draws = rng.integers(0, len(days), size=(1000, len(days)))
+    day_index = pd.Index(days).get_indexer(day)
+    n_day = np.bincount(day_index, minlength=len(days))
+
+    def daily_sq_err(p):
+        return np.bincount(day_index, weights=(p - y_te) ** 2, minlength=len(days))
+
+    def brier_ci(p):
+        se = daily_sq_err(p)
+        boot = se[draws].sum(axis=1) / n_day[draws].sum(axis=1)
+        return float(np.percentile(boot, 2.5)), float(np.percentile(boot, 97.5))
+
+    def diff_ci(p_a, p_b):
+        d = daily_sq_err(p_a) - daily_sq_err(p_b)
+        boot = d[draws].sum(axis=1) / n_day[draws].sum(axis=1)
+        return float(np.percentile(boot, 2.5)), float(np.percentile(boot, 97.5))
+
+    rows = []
+    for name, p in test_preds.items():
+        p = np.clip(p, 1e-6, 1 - 1e-6)
+        lo, hi = brier_ci(p)
+        dlo, dhi = diff_ci(p, test_preds["overall rate"])
+        tt = test.assign(p=p).groupby(["route", "month"]).agg(a=("late", "mean"), q=("p", "mean"), n=("late", "size"))
+        tt = tt[tt["n"] >= 100]
+        rows.append({"model": name, "role": "chosen" if name == final_name else "reference",
+                     "brier": brier_score_loss(y_te, p), "brier_low": lo, "brier_high": hi,
+                     "brier_vs_overall_low": dlo, "brier_vs_overall_high": dhi,
+                     "roc_auc": roc_auc_score(y_te, p), "pr_auc": average_precision_score(y_te, p),
+                     "log_loss": log_loss(y_te, p), "mean_predicted": float(p.mean()), "actual_rate": float(y_te.mean()),
+                     "route_month_error_pts": float((tt["a"] - tt["q"]).abs().mean() * 100)})
+    by_month = (test.assign(p=test_preds[final_name]).groupby("month")
+                .agg(flights=("late", "size"), actual=("late", "mean"), predicted=("p", "mean")))
+    q = pd.qcut(test_preds[final_name], 10, duplicates="drop")
+    calib_test = pd.DataFrame({"predicted": test_preds[final_name], "actual": y_te}).groupby(q, observed=True).mean()
+    test_result = {
+        "run_at": pd.Timestamp.now(tz="UTC").isoformat(timespec="seconds"), "final_model": final_name,
+        "trained_on": f"{full['date'].min():%Y-%m} to {full['date'].max():%Y-%m}", "flights": int(len(test)),
+        "scores": rows, "by_month": by_month.reset_index().to_dict("records"),
+        "calibration": calib_test.reset_index(drop=True).to_dict("records"),
+        "minutes": round((time.time() - t_test) / 60, 1),
+    }
+    TEST_FILE.write_text(json.dumps(test_result, indent=1))
+
+    # Save what the app needs: the model, its settings, the "normal" rate, and each route's usual flights.
+    import joblib
+    import sklearn
+    MODEL_DIR = Path(os.getenv("ML_MODEL_DIR", "model")); MODEL_DIR.mkdir(parents=True, exist_ok=True)
+    joblib.dump(final_model, MODEL_DIR / "delay_model.joblib", compress=3)
+    recent = full[full["date"] > full["date"].max() - pd.DateOffset(months=12)]
+    recent.groupby(["origin", "dest", "airline", "hour"]).size().rename("flights").reset_index().to_csv(
+        MODEL_DIR / "flight_mix.csv", index=False)
+    (MODEL_DIR / "meta.json").write_text(json.dumps({
+        "model": final_name, "params": best_params if final_name == "tuned gradient boosting" else "library defaults",
+        "features": FEATURES, "trained_on": test_result["trained_on"], "flights": int(len(full)),
+        "normal_late_rate": round(float(full["late"].mean()), 4),   # the app's "normal" anchor (Willy's decision)
+        "sklearn_version": sklearn.__version__}, indent=1))
+    print(f"Saved the model and its settings to {MODEL_DIR}/")
+
+scores = pd.DataFrame(test_result["scores"]).set_index("model")
+NUMBERS["test"] = test_result
+scores.round(4)
+''')
+obs("test")
+code('''
+by_month_t = pd.DataFrame(test_result["by_month"])
+by_month_t["month"] = by_month_t["month"].map(MONTHS)
+print("Chosen model on the test months, month by month:")
+print(by_month_t.assign(actual=lambda t: t["actual"].map("{:.1%}".format),
+                        predicted=lambda t: t["predicted"].map("{:.1%}".format)).to_string(index=False))
+c = pd.DataFrame(test_result["calibration"])
+fig, ax = plt.subplots(figsize=(5.5, 5.5))
+ax.plot([0, 0.7], [0, 0.7], ls="--", color="grey")
+ax.plot(c["predicted"], c["actual"], marker="o")
+ax.set_xlabel("predicted chance of being late"); ax.set_ylabel("share actually late")
+ax.set_title("Calibration on the test months"); plt.tight_layout(); plt.show()
+''')
+obs("test_detail")
+code('''
+import platform
+import sklearn
+manifest_out = {
+    "python": platform.python_version(), "os": platform.platform(), "sklearn": sklearn.__version__,
+    "pandas": pd.__version__, "numpy": np.__version__, "seed": SEED, "cpus": os.cpu_count(),
+    "data_months": [m["month"] for m in manifest["months"]],
+    "data_sha256": {m["month"]: m.get("source_sha256") for m in manifest["months"]},
+    "tuning_minutes": NUMBERS.get("tuning_minutes"), "test_minutes": test_result.get("minutes"),
+}
+(OUT_DIR / "run_manifest.json").write_text(json.dumps(manifest_out, indent=1))
+print(json.dumps({k: v for k, v in manifest_out.items() if k not in ("data_sha256", "data_months")}, indent=1))
+''')
+
+md("""
 ## Glossary
 
 - **Late rate:** the share of flights that were late (arrived 15+ min late, cancelled or diverted).
@@ -830,6 +1111,10 @@ md("""
 - **Logistic regression:** a model that adds up one effect per feature value.
 - **Gradient boosting:** many small decision trees, each one correcting the errors of the ones before.
 - **One-hot encoding:** turning a name column into yes/no columns, one per name.
+- **Tuning:** trying different settings for a model and keeping the ones that score best on the
+  validation months.
+- **Bootstrap:** re-drawing the data at random many times to see how much a score could move by chance.
+- **Recency weight:** making newer flights count more than older ones when a model learns.
 """)
 code('''
 (OUT_DIR / "key_numbers.json").write_text(json.dumps(NUMBERS, indent=1, default=str))
@@ -849,7 +1134,7 @@ def build() -> nbformat.NotebookNode:
 def execute(nb: nbformat.NotebookNode, path: Path, env: dict[str, str]) -> None:
     """Run the notebook one cell at a time, saving the file after every cell."""
     os.environ.update(env)
-    client = NotebookClient(nb, timeout=1800, kernel_name="python3", resources={"metadata": {"path": str(ML_DIR)}})
+    client = NotebookClient(nb, timeout=3600, kernel_name="python3", resources={"metadata": {"path": str(ML_DIR)}})
     started = time.time()
     with client.setup_kernel():
         for i, cell in enumerate(nb.cells):
@@ -872,9 +1157,11 @@ def main() -> None:
         smoke = ML_DIR / "outputs_smoke"
         write_fake_months(smoke / "data")
         execute(nb, smoke / "delay_model.ipynb",
-                {"ML_DATA_DIR": str(smoke / "data"), "ML_OUTPUT_DIR": str(smoke / "outputs")})
+                {"ML_DATA_DIR": str(smoke / "data"), "ML_OUTPUT_DIR": str(smoke / "outputs"),
+                 "ML_MODEL_DIR": str(smoke / "model"), "ML_TUNE_ROWS": "20000"})
     elif a.execute:
-        execute(nb, NOTEBOOK, {"ML_DATA_DIR": str(ML_DIR / "data"), "ML_OUTPUT_DIR": str(ML_DIR / "outputs")})
+        execute(nb, NOTEBOOK, {"ML_DATA_DIR": str(ML_DIR / "data"), "ML_OUTPUT_DIR": str(ML_DIR / "outputs"),
+                 "ML_MODEL_DIR": str(ML_DIR / "model")})
     else:
         nbformat.write(nb, NOTEBOOK)
         print(f"Built (not run) -> {NOTEBOOK}")
