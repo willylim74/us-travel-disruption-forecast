@@ -1,0 +1,109 @@
+# ml-run.yml - the "master copy" runner for the ML stretch goal.
+#
+# Why GitHub? The cloud sandbox Claude works in can't reach the BTS website,
+# and Willy works from a phone. GitHub's free servers ("runners") have open
+# internet, so they download the flight records and run the notebook.
+#
+# What it does, in order:
+#   1. Installs the exact locked packages (uv sync --frozen --group ml).
+#   2. Downloads the BTS months into ml/data/ (kept in a cache between runs,
+#      so later runs don't download ~700 MB again).
+#   3. If the notebook generator exists (ml/build_notebook.py), builds the
+#      notebook and runs it cell by cell.
+#   4. Commits what a fresh clone needs (the data manifest, the executed
+#      notebook, ml/outputs/, ml/model/) back to the same branch.
+#   5. Always writes ml/outputs/run_log.md (step results + the end of each
+#      log), even when a step fails, so the run can be checked from git.
+#
+# When it runs: on a push to a claude/ branch that changes ml/ or this file,
+# or by hand (GitHub -> Actions -> "ML run" -> Run workflow). It never runs
+# on main. Commits made by this workflow don't trigger it again.
+name: ML run
+
+on:
+  workflow_dispatch:
+    inputs:
+      months:
+        description: "How many recent months of BTS data to fetch"
+        default: "24"
+  push:
+    branches: ["claude/**"]
+    paths: ["ml/**", ".github/workflows/ml-run.yml", "pyproject.toml", "uv.lock"]
+
+permissions:
+  contents: write          # needed to commit results back to the branch
+
+concurrency:               # one run per branch at a time; a newer push waits
+  group: ml-run-${{ github.ref }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash            # GitHub then adds "pipefail": a failing step stays failed even when piped into tee
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: Install locked packages
+        run: uv sync --frozen --group ml
+
+      - name: Restore downloaded data
+        uses: actions/cache@v4
+        with:
+          path: ml/data
+          key: bts-${{ hashFiles('ml/fetch_bts.py') }}-${{ github.run_id }}
+          restore-keys: bts-${{ hashFiles('ml/fetch_bts.py') }}-
+
+      - name: Download BTS data
+        id: fetch
+        run: |
+          mkdir -p ml/outputs
+          uv run python -m ml.fetch_bts --months "${{ inputs.months || '24' }}" 2>&1 | tee ml/outputs/fetch.log
+          cp ml/data/MANIFEST.json ml/outputs/data_manifest.json
+
+      - name: Build and run the notebook
+        id: notebook
+        if: hashFiles('ml/build_notebook.py') != ''
+        run: uv run python -m ml.build_notebook --execute 2>&1 | tee ml/outputs/notebook.log
+
+      - name: Run the tests
+        id: tests
+        run: uv run pytest -q 2>&1 | tee ml/outputs/tests.log
+
+      - name: Write the run log
+        if: always()
+        run: |
+          mkdir -p ml/outputs
+          {
+            echo "# ML run log"
+            echo
+            echo "- Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+            echo "- Commit: ${{ github.sha }}"
+            echo "- Finished: $(date -u +%Y-%m-%dT%H:%M:%SZ) on ${{ runner.os }}"
+            echo "- Download: ${{ steps.fetch.outcome }}"
+            echo "- Notebook: ${{ steps.notebook.outcome }}"
+            echo "- Tests: ${{ steps.tests.outcome }}"
+            for f in fetch notebook tests; do
+              if [ -f "ml/outputs/$f.log" ]; then
+                echo; echo "## $f (last 40 lines)"; echo; echo '```'; tail -n 40 "ml/outputs/$f.log"; echo '```'
+              fi
+            done
+          } > ml/outputs/run_log.md
+          rm -f ml/outputs/*.log
+
+      - name: Commit results to this branch
+        if: always()
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add ml/outputs
+          [ -d ml/model ] && git add ml/model
+          [ -f ml/delay_model.ipynb ] && git add ml/delay_model.ipynb
+          git diff --cached --quiet && { echo "Nothing new to commit"; exit 0; }
+          git commit -m "ML run results (automated, run ${{ github.run_id }})"
+          git pull --rebase --autostash origin "${{ github.ref_name }}"
+          git push origin "HEAD:${{ github.ref_name }}"

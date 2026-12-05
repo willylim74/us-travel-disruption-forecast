@@ -17,7 +17,7 @@ quietly change the rules.
 | **Compute** | Must run on a normal laptop or a free GitHub runner. Budget: full run (download + notebook) under 45 minutes; notebook alone under 15 minutes. |
 | **Deliverables** | One executed notebook (`ml/delay_model.ipynb`), `ml/outputs/key_numbers.json`, the trained model in `ml/model/`, the app's history source, and a README section on limits. |
 | **Environment** | Python 3.13, uv, `uv.lock` committed. Libraries: pandas, scikit-learn (pinned 1.9.1), matplotlib, seaborn, Jupyter. |
-| **Master copy** | **Open item, see section 5.** |
+| **Master copy** | The GitHub repo, branch `claude/project-thread-mbblhy`. The workflow `.github/workflows/ml-run.yml` downloads the data, runs the notebook and commits results there. Every other copy (Claude's sandbox, zips) is a working copy that is synced from it. |
 | **Hard rules** | (1) The test months are used once, at the very end. (2) Every number and chart comes from a real run. (3) The notebook is the single source of truth; code and README are generated from it after it is frozen. (4) Nothing is pushed to GitHub without Willy's approval. |
 
 ## 2. Decision contract
@@ -59,7 +59,7 @@ the same machine. Tables that can grow are checked as a subset.
 | **App** | `streamlit run app.py` | `ml/model/` (model, settings, flight mix). Without it the history source shows "skipped". | committed once trained |
 | **Tests** | `uv run pytest -q` | `tests/`, `core/sample_data/`. No internet, no data. | works now |
 | **Check documents** | `uv run python -m ml.check_numbers` (built later) | `ml/outputs/key_numbers.json`, README, notebook | committed once trained |
-| **Full rebuild** | `uv sync --frozen --group ml`, then `uv run python -m ml.fetch_bts`, then run the notebook | Internet access to `transtats.bts.gov`. Everything else is in git. | needs a master copy |
+| **Full rebuild** | GitHub: Actions → "ML run" → Run workflow. Locally: `uv sync --frozen --group ml`, `uv run python -m ml.fetch_bts`, `uv run python -m ml.build_notebook --execute` | Internet access to `transtats.bts.gov`. Everything else is in git. | download works once the workflow runs |
 
 Ignored by git on purpose: `ml/data/` (downloads), `ml/checkpoints/`, `ml/outputs_smoke/`,
 `.venv/`, caches. Nothing a run mode needs is ignored.
@@ -71,13 +71,8 @@ format). Nothing to fetch.
 
 ## 5. Open items
 
-1. **Master copy (blocks the data step).** The cloud sandbox where Claude works cannot reach
-   `transtats.bts.gov`, so the data can't be downloaded or explored there. Options:
-   - **GitHub Actions:** a workflow downloads the data, runs the notebook and commits the executed
-     notebook and outputs to a branch. The GitHub repo is the master; Claude edits the generator
-     there. Needs Willy's approval for the workflow and for each push.
-   - **Willy's laptop:** the laptop folder is the master, and Claude works there through Remote
-     Control. The cloud copy is frozen.
+1. **Master copy: decided** (GitHub Actions, see the Decisions log). Claude can't open the Actions
+   pages from the sandbox, so every run writes `ml/outputs/run_log.md` and commits it, even on failure.
 2. **Calendar window.** The newest 24 published months, found automatically when the data is
    fetched (BTS runs 2-3 months behind).
 
@@ -88,4 +83,5 @@ format). Nothing to fetch.
 | 2026-12-05 | Follow a scaled-down version of the ML playbook, one phase at a time, stopping at each gate. | Willy |
 | 2026-12-05 | Ask before every push to GitHub. | Willy |
 | 2026-12-05 | Label = arrived 15+ min late, cancelled or diverted. Features = route, airline, month, weekday, hour. | Proposed by Claude, approved with the plan |
+| 2026-12-05 | Master copy = the GitHub branch, run by GitHub Actions (`ml-run.yml`), because the sandbox can't reach BTS and Willy works from a phone. | Willy |
 | 2026-12-05 | Brier on a time-block validation set picks the model; test months used once. | Proposed by Claude in Phase 0, awaiting review |
