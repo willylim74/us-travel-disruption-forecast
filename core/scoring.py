@@ -109,7 +109,7 @@ def unchecked_airports(airports: list[str], sources: list[SourceResult]) -> list
 
     A source that was skipped on purpose (the date is beyond its range) was
     never due to check, so it doesn't count either way. Beyond every
-    forecast range nothing is due, and the page already says "Not known yet".
+    forecast range nothing is due, and the page already says "Unknown (no forecast yet)".
     """
     blind = []
     for ap in airports:

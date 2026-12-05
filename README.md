@@ -188,14 +188,14 @@ the airport").
 | 0 to 2 days              | High       | Short-range forecasts are good, and the FAA's live status applies (in full today, at half weight tomorrow)                                                                                                                     |
 | 3 to 6 days              | Medium     | Both weather forecasts cover it, but they can still change                                                                                                                                                                     |
 | 7 to 15 days             | Low        | Only Open-Meteo forecasts this far ahead                                                                                                                                                                                       |
-| 16+ days                 | Very low   | No forecast reaches this far. The app shows the route's*typical pattern* from past flights, clearly labelled, or "Not known yet" (never "Low") if there is no model or route data. Either way it gives the date to check again |
+| 16+ days                 | Very low   | No forecast reaches this far. The app shows the route's*typical pattern* from past flights, clearly labelled, or "Unknown (no forecast yet)" (never "Low") if there is no model or route data. Either way it gives the date to check again |
 
 If any source fails to answer, confidence drops one step and the page names the missing source. A
 source being down never crashes the app: the app simply works with what it has.
 
 **Failing safe.** "No bad weather found" only means "Low" if the app could actually look. If every
 weather source for one end of the trip failed (no internet, services down), the page shows
-**"Can't assess"** in place of a green "Low", confidence drops to Very low, and the first action
+**"Unknown (can't assess)"** in place of a green "Low", confidence drops to Very low, and the first action
 says to check weather.gov and the airline by hand. Evidence that *was* found still counts, so a
 ground stop still shows as High, with a warning that the real risk may be higher.
 
@@ -424,7 +424,7 @@ The app never contacts BTS. It only reads the saved model in `ml/model/`. The co
   summary, and is optional.
 - **Worst signal, not a sum.** Two forecasts describing one storm would otherwise count it twice.
   Agreement between *different kinds* of evidence adds a small bonus instead.
-- **Honest about what it doesn't know.** "Not known yet" beyond the forecasts and "Can't assess"
+- **Honest about what it doesn't know.** "Unknown" beyond the forecasts and
   when the sources fail, never a reassuring green "Low" in either case. A false all-clear is the
   most costly mistake this tool can make.
 - **Streamlit for the screen, plain Python for the logic.** Streamlit was the fastest way to a
