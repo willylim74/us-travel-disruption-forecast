@@ -26,7 +26,22 @@
  "route_month_share_30": 0.9746,
  "route_rate_p10": 0.1644,
  "route_rate_p90": 0.2932,
- "year_over_year": [],
+ "year_over_year": [
+  {
+   "years": "2024 vs 2025",
+   "route-months": 2431,
+   "pearson": 0.408,
+   "spearman": 0.415,
+   "mean abs gap (pts)": 8.7
+  },
+  {
+   "years": "2025 vs 2026",
+   "route-months": 4788,
+   "pearson": 0.331,
+   "spearman": 0.363,
+   "mean abs gap (pts)": 7.4
+  }
+ ],
  "candidates": [
   {
    "feature": "days_to_holiday",
