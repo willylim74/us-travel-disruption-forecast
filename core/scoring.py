@@ -78,7 +78,7 @@ def confidence_for(days_out: int, sources: list[SourceResult]) -> tuple[str, lis
         reasons.append(f"Trip is {days_out} days out: only a long-range forecast (Open-Meteo) is available.")
     else:
         level = "Very low"
-        reasons.append(f"Trip is {days_out} days out: beyond every forecast. Re-check within a week of travel.")
+        reasons.append(f"Trip is {days_out} days out: beyond every forecast. Re-check once the date is within about 15 days.")
 
     failed = sorted({f"{s.source} ({s.airport})" for s in sources if not s.ok})
     if failed:
