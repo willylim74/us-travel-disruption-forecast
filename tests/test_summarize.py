@@ -70,6 +70,35 @@ def test_model_can_be_chosen(monkeypatch, assessment):
     assert summ.summarize(assessment)[1] == "gemini-3.5-flash"
 
 
+class NotFound(Exception):
+    code = 404   # what the real library's ClientError carries for "model not found"
+
+
+def test_unknown_model_moves_to_next(monkeypatch, assessment):
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    monkeypatch.setenv("SUMMARY_MODEL", "gemini-retired")
+    real = FakeClient._generate
+
+    def generate(self, model, contents, config):
+        if model in ("gemini-retired", summ.FALLBACK_MODELS[0]):
+            FakeClient.calls.append({"model": model})
+            raise NotFound(f"models/{model} is not found")
+        return real(self, model, contents, config)
+
+    monkeypatch.setattr(FakeClient, "_generate", generate)
+    text, by, note = summ.summarize(assessment)
+    assert (text, by, note) == (CANNED, summ.FALLBACK_MODELS[1], "")
+    tried = [c["model"] for c in FakeClient.calls if "model" in c]
+    assert tried == ["gemini-retired", summ.FALLBACK_MODELS[0], summ.FALLBACK_MODELS[1]]
+
+
+def test_all_models_unknown_says_so(monkeypatch, assessment):
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    FakeClient.error = NotFound("not found")
+    text, by, note = summ.summarize(assessment)
+    assert by == "template" and "didn't recognise" in note and summ.FALLBACK_MODELS[-1] in note
+
+
 @pytest.mark.parametrize("reply, error", [(None, None), ("  ", None), ("x", RuntimeError("429 quota"))])
 def test_empty_reply_or_error_falls_back(monkeypatch, assessment, reply, error):
     monkeypatch.setenv("GEMINI_API_KEY", "test-key")

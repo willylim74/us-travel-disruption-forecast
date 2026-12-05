@@ -44,12 +44,14 @@ with st.sidebar:
     # secrets file (.streamlit/secrets.toml, which git ignores so the key is
     # never committed). If it's only in the secrets file, copy it into the
     # environment so core/summarize.py finds it the same way either way.
-    if not os.getenv("GEMINI_API_KEY"):
-        try:
-            if "GEMINI_API_KEY" in st.secrets:
-                os.environ["GEMINI_API_KEY"] = str(st.secrets["GEMINI_API_KEY"])
-        except Exception:   # no secrets file at all: that's fine, just no key
-            pass
+    # SUMMARY_MODEL (which Gemini model to use) can be set the same two ways.
+    for name in ("GEMINI_API_KEY", "SUMMARY_MODEL"):
+        if not os.getenv(name):
+            try:
+                if name in st.secrets:
+                    os.environ[name] = str(st.secrets[name])
+            except Exception:   # no secrets file at all: that's fine, just no key
+                pass
     llm_available = bool(os.getenv("GEMINI_API_KEY"))
     use_llm = st.toggle("AI-written summary (Gemini)", value=llm_available, disabled=not llm_available,
                         help="Needs a free GEMINI_API_KEY. The AI only words the summary; it never sets the score.")
