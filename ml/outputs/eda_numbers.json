@@ -74,6 +74,9 @@
  ],
  "anchor_share_zero": 0.4044,
  "anchor_share_moderate": 0.1291,
+ "anchor_train": 0.2342,
+ "anchor_train_share_zero": 0.5839,
+ "anchor_train_share_moderate": 0.0709,
  "blocks": [
   {
    "block": "train",
