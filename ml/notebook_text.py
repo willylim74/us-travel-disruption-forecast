@@ -10,8 +10,70 @@ here were read from the executed notebook of GitHub Actions run
 47525068898 (2026-12-05).
 """
 
-SUMMARY = ""     # the one-page summary at the top, written last
-SYNTHESIS = ""   # section "What we learned"
+SUMMARY = """
+**Question.** For a US route and travel date, how likely is a typical flight to be late (15+
+minutes late on arrival, cancelled or diverted)? The answer will become one piece of evidence in
+the travel app, mainly for dates beyond the weather forecasts.
+
+**Data.** 6.06 million flights between 37 large US airports, October 2024 to September 2026, from
+the US Bureau of Transportation Statistics. The newest 3 months (768,239 flights) are locked away
+for the final test; this notebook explores the other 5.29 million.
+
+**What we found.**
+
+- **The data is clean.** No gaps, no impossible values, and the only blanks are explained: they
+  mark cancelled and diverted flights.
+- **About 1 flight in 4 (23.6%) is late.** Arrival delays make up almost all of it; cancellations
+  are 1.5% and diversions 0.3%.
+- **The time of day matters most.** About 10% of 5 AM departures were late against about 34%
+  around 7 PM, because delays build up through the day.
+- **Then route, season, airport, weekday and airline,** each with a moderate effect. Summer
+  (June-July) and December are worst, autumn best, and summer amplifies the evening effect: more
+  than 40% of evening flights in June and July were late.
+- **History repeats only partly.** The same route in the same month one year apart differs by 7 to
+  9 points on average, and the two years correlate only weakly (0.33 to 0.41). Whole seasons
+  shifted by 7 to 9 points between years.
+- **No leakage:** only facts known when a trip is planned are used.
+
+**What it means.** A model can rank routes and times sensibly ("evening flights on this route are
+usually worse"), but its percentage for a specific future month will often be several points off.
+It should be presented as a typical pattern, not a forecast. The app's planned "normal" late rate
+of 20% is below the real 23.6% and needs a decision.
+"""
+SYNTHESIS = """
+### About the data
+
+1. **Label:** a flight is late if it arrived 15+ minutes late, was cancelled or was diverted. That
+   happened to 23.6% of explored flights. There is no censoring: every flight's outcome is known.
+2. **Quality:** clean. The only blanks mark cancelled and diverted flights. 2,451 exact duplicate
+   rows (0.05%) look like genuine separate flights and are kept.
+3. **Leakage:** none in the kept columns, which hold only the schedule and the outcome.
+4. **Signals, strongest first:** departure hour, route, month, origin airport, weekday, destination
+   and airline. Each is weak to moderate alone (Cramér's V 0.06 to 0.18), and hour, month and
+   airport clearly interact.
+5. **Stability:** weak. Route-month late rates one year apart correlate at 0.33 to 0.41 and differ
+   by 7 to 9 points on average, and whole seasons shift between years.
+6. **Change over time:** three airlines stopped or started reporting within the period (HA, 9E, NK).
+
+### What this means for the model (to confirm in the next step)
+
+- **Problem type:** classification with probability output, time-ordered, so it is split by time.
+  The planned blocks hold: train October 2024 to March 2026, validation April to June 2026, test
+  July to September 2026 (locked).
+- **Features:** hour, month, weekday, origin, destination and airline. Route is best captured by
+  origin and destination together. scikit-learn's gradient boosting accepts at most 255 values
+  per category column, so the 1,181 routes can't go in as one column.
+- **Day busyness is not used**, even though it shows a link. The app has no airline schedule for a
+  future date, so it couldn't compute this when it matters, and much of the link repeats what month
+  already says.
+- **Unseen airlines** must be handled, for example by treating them as "unknown".
+- **Expected ceiling:** modest. Delays are mostly driven by weather and events that don't repeat
+  on a calendar. Ranking scores (AUC) around 0.65 to 0.70 would be realistic. The fairest yardstick
+  is the route x month rate from the training months, which a model has to beat on Brier score.
+- **Calibration may drift:** the validation months were later and slightly worse (24.8%) than
+  training (23.4%), so the next step should check whether predictions run systematically low.
+- **Open design question:** the app's "normal" anchor (20%) is below the real rate (23.6%).
+"""
 
 OBS: dict[str, str] = {
     "load": (
@@ -113,9 +175,29 @@ OBS: dict[str, str] = {
         "rate is well supported for most routes, and is a fair reference to beat. Route late rates "
         "(routes with 500+ flights) centre on 22.8%, with the middle 80% between 16.4% and 29.3%."
     ),
-    "airlines_present": "",
-    "stability": "",
-    "stability_months": "",
+    "airlines_present": (
+        "Most airlines report in all 21 explored months, but three do not: Hawaiian (HA) stops after "
+        "December 2025, Endeavor (9E) appears only in October-December 2024, and Spirit (NK) has no "
+        "flights in June 2026. Airlines merge, shrink and stop flying, so the model must cope with an "
+        "airline it has never seen, and the app should describe a route using its recent airline mix, "
+        "not the full two years. Allegiant (G4) has only 569 flights here, too few to trust its own rate."
+    ),
+    "stability": (
+        "**This is the most important result for what follows.** For the same route and calendar month "
+        "one year apart (route-months with 100+ flights in both years), the late rates line up only "
+        "weakly: correlation 0.41 for 2024 vs 2025 (2,431 pairs) and 0.33 for 2025 vs 2026 (4,788 pairs), "
+        "and the typical gap is 7 to 9 percentage points. In plain words: knowing that JFK-SFO was late "
+        "25% of the time last March tells you only a little about this March. Much of what makes a "
+        "month bad (weather, staffing, one-off events) does not repeat on a calendar. This sets a "
+        "realistic ceiling: a model built from history can say \"this route is usually worse than "
+        "average\", but its percentage for a given future month will often be several points off."
+    ),
+    "stability_months": (
+        "The same picture at the level of the whole network: January to June are within about 5 "
+        "points between 2025 and 2026, but October and November jumped from about 15% in 2024 to "
+        "about 23-24% in 2025, and December from 21.8% to 28.5%. Whole seasons can shift by 7 to 9 "
+        "points from one year to the next."
+    ),
     "candidates": (
         "Of the new ideas, **day busyness** (total flights scheduled that day) has the strongest "
         "link (correlation 0.074, Cramér's V 0.076), comparable to weekday or airline. Days near a "
