@@ -1,0 +1,4 @@
+# Extra packages for downloading data and training (python -m ml.fetch_bts / ml.train).
+-r ../requirements.txt
+pandas>=2.2
+pyarrow>=15

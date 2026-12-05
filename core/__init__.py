@@ -7,7 +7,8 @@ HOW TO READ THIS CODE (suggested order)
 2. http.py      - how we talk to the internet, politely and safely.
 3. airports.py  - turning "New York" into a real airport with coordinates.
 4. dates.py     - turning "tomorrow" into a real calendar date.
-5. sources/     - one file per outside data provider (FAA, NWS, Open-Meteo).
+5. sources/     - one file per outside data provider (FAA, NWS, Open-Meteo,
+                  plus the optional history model from ml/).
                   Each one turns that provider's raw reply into "Signals".
 6. scoring.py   - plain, readable rules that turn Signals into a risk score.
 7. assess.py    - the conductor: runs steps 3 to 6 in order.

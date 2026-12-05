@@ -5,6 +5,8 @@ pipeline from "New York -> San Francisco, tomorrow" to a finished Assessment:
   1. Resolve the two places to airports          (airports.py)
   2. Work out the travel date and "days out"     (dates.py)
   3. Ask every source, all at the same time      (sources/)
+     ...including, if it has been trained, the historical delay model
+     (sources/history.py, the optional ML stretch goal)
   4. Score the evidence                           (scoring.py)
   5. Optionally write a summary paragraph         (summarize.py)
 """
@@ -19,12 +21,13 @@ from . import scoring
 from .airports import resolve
 from .dates import parse_travel_date
 from .models import Assessment, SourceResult
-from .sources import faa, nws, openmeteo
+from .sources import faa, history, nws, openmeteo
 from .summarize import summarize
 
 
 def assess_trip(origin: str, destination: str, when: Union[str, date],
-                today: Optional[date] = None, use_llm: bool = True) -> Assessment:
+                today: Optional[date] = None, use_llm: bool = True,
+                use_history: bool = True) -> Assessment:
     # --- Step 1: places -> airports -------------------------------------
     o_ap, o_note = resolve(origin)
     d_ap, d_note = resolve(destination)
@@ -52,6 +55,8 @@ def assess_trip(origin: str, destination: str, when: Union[str, date],
             jobs.append(pool.submit(nws.fetch_alerts, ap, travel_date, days_out))
             jobs.append(pool.submit(nws.fetch_forecast, ap, travel_date, days_out))
             jobs.append(pool.submit(openmeteo.fetch, ap, travel_date, days_out))
+        if use_history:   # one answer for the route, filed under the origin airport
+            jobs.append(pool.submit(history.fetch, o_ap, d_ap, travel_date))
         sources: list[SourceResult] = []
         for job in jobs:
             r = job.result()

@@ -4,3 +4,6 @@ requests>=2.31
 anthropic>=0.70
 # Development / tests
 pytest>=8
+# Optional: only needed for the historical delay model (ML stretch goal, ml/).
+# Pinned on purpose: a saved model loads reliably only in the version that trained it.
+scikit-learn==1.9.1

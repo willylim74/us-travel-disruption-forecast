@@ -4,3 +4,5 @@ __pycache__/
 .env
 .pytest_cache/
 .streamlit/secrets.toml
+# Downloaded BTS flight records (re-create with: python -m ml.fetch_bts)
+ml/data/

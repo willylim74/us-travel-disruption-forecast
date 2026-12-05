@@ -18,6 +18,7 @@ import streamlit as st
 from core import assess_trip
 from core.demo import DEMO_TODAY, demo_mode
 from core.http import clear_cache
+from core.sources import history
 
 st.set_page_config(page_title="Travel Disruption Check", page_icon="✈️", layout="centered")
 
@@ -40,6 +41,13 @@ with st.sidebar:
                         help="Needs ANTHROPIC_API_KEY. The AI only words the summary; it never sets the score.")
     if not llm_available:
         st.caption("No ANTHROPIC_API_KEY set: summaries use a fixed template.")
+    # Stretch goal: the ML model trained on past flights (see ml/ and README).
+    have_model = (history.MODEL_DIR / "delay_model.joblib").exists()
+    use_history = st.toggle("Historical delay model (ML, stretch goal)", value=have_model, disabled=not have_model,
+                            help="Adds 'how often is this route late in this month, on this weekday?' from a "
+                                 "model trained on US BTS flight records. Works for any date, even beyond the forecasts.")
+    if not have_model:
+        st.caption("No trained model in ml/model/: run `python -m ml.fetch_bts` then `python -m ml.train`.")
     if st.button("Clear cached data"):
         clear_cache()
         st.success("Cache cleared.")
@@ -63,7 +71,8 @@ try:
         # In demo mode, swap the internet for saved sample data.
         with demo_mode() if demo else nullcontext():
             a = assess_trip(origin, destination, when,
-                            today=DEMO_TODAY if demo else None, use_llm=use_llm)
+                            today=DEMO_TODAY if demo else None, use_llm=use_llm,
+                            use_history=use_history)
 except ValueError as exc:        # bad input, e.g. an unknown city or a past date
     st.error(str(exc))
     st.stop()
@@ -111,7 +120,8 @@ with st.expander("How the score was calculated"):
         "- Each airport's score = its **worst** signal, +5 for each other *type* of evidence that agrees (max +15).\n"
         "- Trip score = worse airport + 25% of the other airport, capped at 100.\n"
         "- Levels: Low < 15 ≤ Moderate < 35 ≤ High < 60 ≤ Severe.\n"
-        "- Confidence depends on how far out the trip is and whether every source answered.")
+        "- Confidence depends on how far out the trip is and whether every source answered.\n"
+        "- The historical model (if on) adds 0-30 points: 0 at a normal ~20% late rate, +12 per 10 points above.")
     for r in a.confidence_reasons:
         st.markdown(f"- {r}")
 

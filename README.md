@@ -17,7 +17,7 @@ the NWS forecast and Open-Meteo.
 python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 streamlit run app.py          # opens http://localhost:8501
-pytest -q                     # 21 offline tests
+pytest -q                     # 31 offline tests
 ```
 
 **Demo mode** (sidebar toggle) replays saved sample data: a winter storm heading for New York
@@ -91,9 +91,8 @@ crashes the app: the adapter returns `ok=False` and the report is built from wha
 | [NWS forecast](https://www.weather.gov/documentation/services-web-api) `api.weather.gov/points/{lat},{lon}` → forecast | Day/night forecast text | ~7 days | Keyword and wind rules on the travel day's periods |
 | [Open-Meteo](https://open-meteo.com/) forecast + geocoding | Numeric daily forecast, geocoding fallback | 16 days | US units requested (inches, mph) |
 
-Considered but not built in the time box: **BTS on-time statistics** as a historical baseline per
-airport, month and hour ("ORD in December is late 28% of the time"). It's the natural next source
-for trips beyond the forecast horizon.
+A fifth, optional source, a model trained on BTS on-time records, is described under
+[Stretch goal](#stretch-goal-ml-delay-prediction-from-history).
 
 ## Assumptions
 
@@ -121,6 +120,61 @@ no hallucinated weather in the decision path.
 design decisions: architecture, source choice, the rules-not-LLM scoring principle and the
 confidence model. Claude wrote most of the code, the tests and this README, and I reviewed them.
 
+## Stretch goal: ML delay prediction from history
+
+> **Separate from the core.** This went beyond the ~3 hour brief. The app works the same without it:
+> if no model is trained, the source shows as "skipped" and nothing else changes.
+
+**What it adds:** a Signal like *"Historically 27% late on December Sundays"* for the route, from a
+model trained on ~2 years of US flight records. Unlike the forecasts, it works for **any date**, so
+a trip a month away gets evidence instead of "no data".
+
+**Data:** [BTS On-Time Performance](https://www.transtats.bts.gov/Fields.asp?gnoyr_VQ=FGJ), free,
+one file per month for every domestic flight by the large US airlines. `ml/fetch_bts.py` downloads
+the newest 24 months and keeps only flights between the app's airports and 9 of ~110 columns. The
+data is not committed (`ml/data/` is ignored); only the trained model is.
+
+**Model:** each flight is described by origin, destination, airline, month, day of week and
+scheduled departure hour. The label is "arrived 15+ minutes late, cancelled or diverted". It's a
+gradient-boosted tree model (scikit-learn `HistGradientBoostingClassifier`).
+
+**Honest testing:** the newest 6 months are held back and the model learns only from the months
+before, so it's graded on a "future" it has never seen. It is compared with a spreadsheet baseline,
+the route's late rate in that month. `ml/model/MODEL_CARD.md` reports AUC, Brier score, a 10-bucket
+calibration table and the average error per route and month. After grading, the final model is
+retrained on all months.
+
+**How it plugs in:** `core/sources/history.py` averages the model's answer over the airlines and
+departure hours that usually fly the route (busier ones count more), and emits one ordinary Signal
+(category `historical`, filed under the origin airport). Points: 0 at a normal ~20% late rate, +12
+per 10 percentage points above that, capped at 30. So history alone can reach "Moderate" but never
+"High". The scorer needed no changes, which is the point of the Signal design. When evenings on the
+route are clearly worse than mornings, it also suggests an early departure.
+
+**Rebuild it:**
+
+```bash
+pip install -r ml/requirements.txt
+python -m ml.fetch_bts --months 24     # downloads ~700 MB, keeps a few MB per month
+python -m ml.train                     # prints the scores and writes ml/model/
+```
+
+**Limits:**
+
+- **It's a seasonal pattern, not a forecast.** It knows nothing about this week's storm. That's why
+  its points are capped and the forecasts and FAA status dominate whenever they have something to say.
+- **BTS data lags by about 2-3 months**, so the newest patterns (a new schedule, a runway closure)
+  are missing until the model is retrained.
+- **Missing features:** holidays (Thanksgiving week looks like any other November week), the weather
+  that caused past delays, aircraft and crew rotations, and connections.
+- **Route level, not flight level.** The app doesn't know the traveller's flight, so it reports the
+  route average. A flight number would allow a sharper answer.
+- **Only nonstop routes between the app's airports**, flown by the airlines that report to BTS.
+- **Pinned scikit-learn version.** A saved model only loads reliably in the version that trained it,
+  so `requirements.txt` pins it and the app skips the source on a mismatch.
+- **Delay is noisy.** Expect an AUC around 0.65-0.70: useful for "this route is usually worse than
+  average", not for predicting whether one particular flight will be late.
+
 ## Before production
 
 1. **Service boundary:** put FastAPI in front of the same `core/` (`POST /assess`, returns the
@@ -136,8 +190,9 @@ confidence model. Claude wrote most of the code, the tests and this README, and 
 5. **Evaluation and calibration:** log every assessment, join to actual outcomes (BTS on-time data,
    cancellations), and tune the point tables and thresholds against precision/recall for "this
    trip was disrupted". Today the numbers are expert guesses.
-6. **Historical baseline:** add BTS on-time performance so long-range trips get a seasonal prior
-   instead of "no data".
+6. **Historical model:** the stretch-goal model below would be retrained monthly on a schedule,
+   with its scores tracked over time, and extended with features it lacks today (holidays, weather
+   history, airline schedule changes).
 7. **Data quality:** a full airport database (all commercial airports, IATA/ICAO), schema
    validation of each API response, and contract tests that alert when a provider changes its format.
 8. **Observability:** structured logs, per-source latency and error metrics, alerts when a source
