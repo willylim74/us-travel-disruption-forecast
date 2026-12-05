@@ -1,0 +1,9 @@
+{"type": "FeatureCollection", "features": [
+ {"properties": {"event": "Winter Storm Warning", "severity": "Severe", "certainty": "Likely", "urgency": "Expected",
+   "headline": "Winter Storm Warning issued December 5 at 3:41AM EST until December 7 at 1:00AM EST by NWS Upton NY",
+   "sent": "2026-12-05T03:41:00-05:00", "effective": "2026-12-05T03:41:00-05:00",
+   "onset": "2026-12-05T19:00:00-05:00", "ends": "2026-12-07T01:00:00-05:00", "expires": "2026-12-05T16:00:00-05:00"}},
+ {"properties": {"event": "Wind Advisory", "severity": "Moderate",
+   "headline": "Wind Advisory issued December 5 at 3:41AM EST by NWS Upton NY",
+   "sent": "2026-12-05T03:41:00-05:00", "onset": "2026-12-08T10:00:00-05:00", "ends": "2026-12-08T22:00:00-05:00"}}
+]}

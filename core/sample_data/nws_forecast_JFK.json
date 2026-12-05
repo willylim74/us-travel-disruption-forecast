@@ -1,0 +1,14 @@
+{"properties": {"periods": [
+ {"number": 1, "name": "Today", "startTime": "2026-12-05T09:00:00-05:00", "endTime": "2026-12-05T18:00:00-05:00",
+  "isDaytime": true, "temperature": 34, "windSpeed": "10 to 15 mph", "probabilityOfPrecipitation": {"value": 20},
+  "shortForecast": "Mostly Cloudy", "detailedForecast": "Mostly cloudy, with a high near 34."},
+ {"number": 2, "name": "Tonight", "startTime": "2026-12-05T18:00:00-05:00", "endTime": "2026-12-06T06:00:00-05:00",
+  "isDaytime": false, "temperature": 27, "windSpeed": "15 to 25 mph", "probabilityOfPrecipitation": {"value": 90},
+  "shortForecast": "Snow", "detailedForecast": "Snow after 8pm. Low around 27. New snow accumulation of 3 to 5 inches possible."},
+ {"number": 3, "name": "Sunday", "startTime": "2026-12-06T06:00:00-05:00", "endTime": "2026-12-06T18:00:00-05:00",
+  "isDaytime": true, "temperature": 30, "windSpeed": "20 to 35 mph", "probabilityOfPrecipitation": {"value": 100},
+  "shortForecast": "Heavy Snow", "detailedForecast": "Heavy snow. Blowing snow. New snow accumulation of 8 to 12 inches possible."},
+ {"number": 4, "name": "Sunday Night", "startTime": "2026-12-06T18:00:00-05:00", "endTime": "2026-12-07T06:00:00-05:00",
+  "isDaytime": false, "temperature": 22, "windSpeed": "15 to 20 mph", "probabilityOfPrecipitation": {"value": 60},
+  "shortForecast": "Snow Showers Likely", "detailedForecast": "Snow showers likely before midnight."}
+]}}
