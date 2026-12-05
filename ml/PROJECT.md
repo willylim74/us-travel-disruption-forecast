@@ -34,7 +34,7 @@ squared gap between the predicted chance and what happened. Lower is better. We 
 app shows the percentage to people, so the number itself has to be right, not just the ranking.
 The exact tie-break rule is written down in the baseline step, before tuning.
 
-**Also reported, not used to pick:** ROC AUC, log loss, a 10-bucket calibration table, and the
+**Also reported, not used to pick:** ROC AUC, PR AUC (precision-recall; its "no skill" level equals the late rate, so it is read against that), log loss, a 10-bucket calibration table, and the
 route-month error: for each route and month with 100+ flights, the gap in percentage points between
 the average predicted chance and the real late rate. The app reports route-level averages, so this
 is the number closest to what users see.
@@ -84,4 +84,5 @@ format). Nothing to fetch.
 | 2026-12-05 | Ask before every push to GitHub. | Willy |
 | 2026-12-05 | Label = arrived 15+ min late, cancelled or diverted. Features = route, airline, month, weekday, hour. | Proposed by Claude, approved with the plan |
 | 2026-12-05 | Master copy = the GitHub branch, run by GitHub Actions (`ml-run.yml`), because the sandbox can't reach BTS and Willy works from a phone. | Willy |
+| 2026-12-05 | Report PR AUC alongside ROC AUC; neither picks the model. | Willy asked, Claude proposed |
 | 2026-12-05 | Brier on a time-block validation set picks the model; test months used once. | Proposed by Claude in Phase 0, awaiting review |
