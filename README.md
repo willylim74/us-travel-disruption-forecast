@@ -19,6 +19,11 @@ The information comes from four free public services that need no account or pas
 the FAA's live airport status, National Weather Service (NWS) alerts, the NWS forecast, and
 Open-Meteo. Each is described under [Sources](#sources).
 
+**Plus a machine-learning extra:** for trips too far away for any weather forecast (beyond about
+15 days), a model trained on two years of real US flight records gives the route's *typical
+pattern*, such as "usually 37% late on January Sundays", clearly labelled as a starting guess and
+not a forecast. See [Stretch goal](#stretch-goal-typical-pattern-from-past-flights).
+
 ## How to run it
 
 You need Python installed. In a terminal, from this folder:
@@ -210,64 +215,158 @@ Quick reference for developers:
 
 ## Stretch goal: typical pattern from past flights
 
-This part is extra, and separate from the main tool: the app works the same without it. It answers
-a different question from the four sources above. They say what is happening **now** or in the
-**forecast**. This says what **usually** happens on a route, from two years of real flight records.
+This part is extra, and separate from the main tool: the app works the same without it.
 
-**The data.** The US Bureau of Transportation Statistics (BTS) publishes a record of every flight
-by the big US airlines: when it was scheduled, when it arrived, and whether it was cancelled. We
-kept the flights between the app's 37 airports and called a flight "late" if it arrived 15 or more
-minutes late, was cancelled, or was diverted to another airport.
+### What it does
 
-**The model.** A machine-learning model (gradient boosting, a method that builds many small
-decision trees, each one correcting the last) learned the chance of "late" from six things you
-know when you book: from, to, airline, month, day of the week and departure hour. It was trained
-on 5,290,027 flights from October 2024 to June 2026. The whole process, with every chart and
-decision, is in the notebook `ml/delay_model.ipynb`, run by GitHub Actions (GitHub's free service
-that runs code on its own computers) from `.github/workflows/ml-run.yml`.
+The four sources above say what is happening **now** or in the **forecast**. This one says what
+**usually** happens. It answers one question: *"On this route, in this month, on this day of the
+week, how often are flights late?"*
 
-**How we tested it.** The rules for picking a model were written down before any model was tried.
-Three months of flights the model had never seen (July to September 2026) were kept locked away and
-used exactly once, at the very end. The main score is the Brier score: the average squared gap
-between the predicted chance and what happened (0 is perfect, lower is better).
+For example, for **New York (JFK) → San Francisco (SFO) on a Sunday in January** it says:
+"Usually 37% late on January Sundays". That compares with about 24% for a typical US flight, and it
+adds that on this route evening flights are late far more often than morning ones (46% against 29%).
 
-| | Brier score (95% range) | How well it ranks flights (ROC AUC, 0.5 = guessing) |
+Why it is useful: weather forecasts stop at about 15 days. Before this addition, a trip further
+away than that could only get "Not known yet". Now it gets an honest, clearly labelled best guess
+from history, until the forecasts can see the date.
+
+### How it works, step by step
+
+**1. The data: two years of real flights.** The US Bureau of Transportation Statistics (BTS)
+publishes a record of every flight by the big US airlines: when it was scheduled, when it arrived,
+and whether it was cancelled. We downloaded 24 months (October 2024 to September 2026) and kept the
+flights between the app's 37 airports, about 6 million of them.
+
+**2. What counts as "late".** A flight is "late" if it arrived 15 or more minutes late (the
+airline industry's standard), was cancelled, or was diverted to another airport. All three spoil a
+trip in the same way.
+
+**3. What the model gets to look at.** Only six things that are known when you book, months in
+advance: where from, where to, the airline, the month, the day of the week, and the hour the flight
+is scheduled to leave. It is never shown anything that is only known on the day (such as the
+weather or the actual departure time), because that would be cheating: the model would look good
+in testing and be useless for planning.
+
+**4. The model: gradient boosting.** Think of a game of "20 questions" about a flight: *Is it in
+the evening? Is it leaving from Newark? Is it July?* Each set of questions ends in a guess, such
+as "flights like this are late 31% of the time". One such question tree is a rough guess. Gradient
+boosting builds many small trees one after another, and each new tree concentrates on the
+flights the earlier trees got most wrong. Added together, they give a much finer answer than any
+single tree. It is a standard, well-tested method, and it automatically finds combinations, such
+as "evening flights in summer are much worse", that a simple table would miss.
+
+**5. Testing it fairly, with time.** A model must be tested on flights it has never seen, and for a
+forecasting tool those should be *later* flights, the way it will be used. So the data was cut by
+date into three parts:
+
+| Part | Months | Used for |
+|---|---|---|
+| Training | Oct 2024 to Mar 2026 | The model learns from these |
+| Validation | Apr to Jun 2026 | Comparing models and picking one |
+| Test | Jul to Sep 2026 | Locked away, used **once** at the very end for the final grade |
+
+The score used is the **Brier score**: for each flight, take the predicted chance (say 0.3) and
+what happened (1 if late, 0 if not), square the gap, and average over all flights. 0 is perfect;
+lower is better. It rewards a model for giving *honest chances*, which matters here because the
+app turns the chance into points.
+
+**6. Picking the model by rules written in advance.** Before any model was tried, we wrote down
+how the winner would be chosen, so the choice couldn't be bent to fit the results:
+
+- The lowest Brier score on the validation months wins.
+- It must beat both simple approaches: "the same average for every flight" and "the average for
+  that route in that month".
+- If a simpler model is within a hair of the best (a Brier gap under half a thousandth), the simpler one wins.
+- The test months are opened once, and the result is reported as it is.
+
+Four approaches were compared: the two simple averages, logistic regression (a simpler
+statistical model), and gradient boosting. Gradient boosting won (0.174 against 0.175 for logistic
+regression on validation). We then tried 20 other settings for it, and none did better than the
+standard settings, so the standard settings were kept. The final model was trained again on
+training plus validation months (5,290,027 flights, October 2024 to June 2026) before the one
+test.
+
+**7. The result on the locked-away test months.**
+
+| | Brier score (95% range) | How well it ranks flights (ROC AUC, 0.5 = guessing, 1 = perfect) |
 |---|---|---|
 | This model | 0.1916 (0.1849 to 0.1977) | 0.704 |
 | Simpler model (logistic regression) | 0.1965 | 0.679 |
 | Same guess for every flight (the average late rate) | 0.2162 | 0.5 |
 
-So it beats both simpler approaches on flights it had never seen.
+So it beats both simpler approaches on flights it had never seen. The 95% range shows how much the
+score could move by chance, from re-drawing the test days.
 
-**How the app uses it.** For a route, the app takes the usual mix of airlines and departure times
-on that route and asks the model about each one for the chosen month and weekday. It compares the
-answer with "normal", the average late rate of the training flights (23.6%). This evidence is a
-*typical pattern*, not a forecast, so it is used carefully:
+**8. From a route to one number.** A route has many flights a day. The app takes the usual mix
+on that route (which airlines, at which hours, and how many of each over the last year), asks the
+model about each one for the chosen month and weekday, and averages the answers, giving busier
+flights more weight. It also averages mornings, afternoons and evenings separately.
 
-- **Within about 15 days**, live forecasts cover the date. The pattern is shown as background
-  ("usually 31% late on December Sundays") and adds **0 points**: today's evidence decides.
-- **Beyond 15 days**, there is no live evidence. The pattern gets points (0 at or below normal,
-  +12 for every 10 percentage points above, at most 30, so on its own it can reach Moderate but
-  never High). The page says clearly that it is a typical pattern, keeps confidence at Very low,
-  and gives the date to check again. If evenings on the route are clearly worse than mornings,
-  it suggests an early flight.
-- It **never counts as agreeing** with a live warning: a route that is often late doesn't make
-  today's storm more likely.
+**9. From a chance to points.** "Normal" is the average late rate of the flights the model learned
+from: 23.6%. At or below normal the route gets 0 points. Above it, every 10 percentage points
+adds 12 points, up to 30. Example: JFK → SFO on a January Sunday is 37% late, about 13 points above
+normal, so 13 × 1.2 ≈ **16 points**. 30 is the cap, so history alone can make a trip
+"Moderate" but never "High".
 
-**Limits, plainly:**
+### How the app uses it: a starting guess, not a forecast
 
-- **It under-predicts bad seasons.** In the test months 30.4% of flights were late but the model
+The model knows what usually happens, not what will happen this time. So it is treated as a
+**starting guess** that live evidence replaces as soon as there is any:
+
+- **Trip within about 15 days:** forecasts cover the date. The typical pattern is shown in the
+  evidence list for background, marked "(background)", and adds **0 points**. Today's evidence
+  decides.
+- **Trip beyond 15 days:** there is no live evidence. The pattern's points count, the headline
+  reads "Risk (typical pattern)", confidence stays at Very low, and the page gives the date to check
+  again. If evenings on the route are clearly worse than mornings (8 points or more), it suggests an
+  early flight.
+- **Never counted as "agreeing".** A route that is often late doesn't make today's storm more
+  likely, so history never adds the agreement bonus described in "How the score is worked out".
+- **If the model files are missing** or a route had no nonstop flights in the data, this source is
+  simply skipped and the app works as before. It can also be switched off in the sidebar.
+
+The app never contacts BTS. It only reads the saved model in `ml/model/`. The code is in
+`core/sources/history.py`.
+
+### Limits, plainly
+
+- **It under-predicts bad seasons.** In the test months 30.4% of flights were late, but the model
   expected 25.9%. It learns averages, and summer 2026 was worse than average. We reported this
   rather than adjusting the model after seeing the test.
 - **It knows nothing about this year's weather**, holidays, strikes or airline troubles.
-- **The data is two to three months old** when BTS publishes it, so the model has to be re-run to
+- **The data is two to three months old** when BTS publishes it, so the model needs re-training to
   stay current.
 - **Route level only:** it doesn't know your exact flight number, and routes with no nonstop
   flights in the data get no estimate.
 - **The model file only loads in the same version of scikit-learn** (the machine-learning library)
   that saved it, so that version is pinned in `requirements.txt`.
-- An automatic test checks that the app's copy of the model gives exactly the notebook's numbers,
-  and that the figures in this section match the saved results.
+
+### Where to look, and how to re-train it
+
+- **The full story** with every chart, number and decision: the notebook `ml/delay_model.ipynb`
+  (GitHub shows it as a web page). The rules agreed before starting, and a log of every decision:
+  `ml/PROJECT.md`.
+- **Where it runs:** GitHub Actions (GitHub's free service that runs code on its own computers),
+  using `.github/workflows/ml-run.yml`. It downloads the BTS data, runs the notebook, runs the
+  tests, and saves the results back to the branch. To run it, open the repository's **Actions**
+  tab, choose **ML run**, and press **Run workflow**. On your own computer, with
+  [uv](https://docs.astral.sh/uv/) installed:
+
+  ```bash
+  uv sync --group ml                          # install the data-science tools
+  uv run python -m ml.fetch_bts --months 24   # download the flight records (a few minutes)
+  uv run python -m ml.build_notebook --execute  # run the notebook, save results and model
+  ```
+
+- **Re-training with newer months is a deliberate step, not a button.** The notebook protects the
+  original result: it won't grade the test months twice, and it checks that the comparison numbers
+  match the ones frozen on the first run. To train on newer data, first move the old
+  `ml/outputs/` and `ml/model/` files aside (keep them for comparison), then run it again. The new
+  run picks the newest 3 months as its test months and grades them once.
+- **Automatic checks:** a test confirms the app's copy of the model gives exactly the notebook's
+  predictions (on 200 saved flights), and another confirms the figures in this section match the
+  saved results.
 
 ## Assumptions
 
@@ -292,6 +391,11 @@ the wording of the summary. If anything goes wrong (no key, no internet, the mod
 app uses the template summary instead. Why keep AI out of the decision: anyone can audit the rules
 (the same input always gives the same score), it is cheap and fast (one small request), and the AI
 can't invent weather that isn't there.
+
+**The machine-learning model is a different kind of tool.** The [stretch goal](#stretch-goal-typical-pattern-from-past-flights)
+model is not a chatbot or a language model: it is a statistical model that learned numbers from
+past flights, gives the same answer for the same question every time, and runs inside the app with
+no internet. Its points go through the same written-down scoring rules as every other source.
 
 **Building it:** the prototype was built with Claude Code (Anthropic's coding agent) from my
 design decisions: architecture, source choice, the rules-not-LLM scoring principle and the
