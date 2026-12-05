@@ -1,0 +1,6 @@
+streamlit>=1.40
+requests>=2.31
+# Optional: only needed for the AI-written summary (set ANTHROPIC_API_KEY).
+anthropic>=0.70
+# Development / tests
+pytest>=8

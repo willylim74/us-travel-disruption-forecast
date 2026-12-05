@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<AIRPORT_STATUS_INFORMATION>
+  <Update_Time>Sat Dec 5 14:02:11 2026 GMT</Update_Time>
+  <Dtd_File>https://nasstatus.faa.gov/static/xml/AirportStatus.dtd</Dtd_File>
+  <Delay_type>
+    <Name>Ground Stop Programs</Name>
+    <Ground_Stop_List>
+      <Program>
+        <ARPT>SFO</ARPT>
+        <Reason>low ceilings</Reason>
+        <End_Time>11:30 am PST</End_Time>
+      </Program>
+    </Ground_Stop_List>
+  </Delay_type>
+  <Delay_type>
+    <Name>Ground Delay Programs</Name>
+    <Ground_Delay_List>
+      <Ground_Delay>
+        <ARPT>EWR</ARPT>
+        <Reason>wind</Reason>
+        <Avg>1 hour and 12 minutes</Avg>
+        <Max>2 hours and 41 minutes</Max>
+      </Ground_Delay>
+    </Ground_Delay_List>
+  </Delay_type>
+  <Delay_type>
+    <Name>General Arrival/Departure Delay Info</Name>
+    <Arrival_Departure_Delay_List>
+      <Delay>
+        <ARPT>JFK</ARPT>
+        <Reason>TM Initiatives:MIT:VOL</Reason>
+        <Arrival_Departure Type="Departure">
+          <Min>16 minutes</Min>
+          <Max>30 minutes</Max>
+          <Trend>Increasing</Trend>
+        </Arrival_Departure>
+      </Delay>
+    </Arrival_Departure_Delay_List>
+  </Delay_type>
+  <Delay_type>
+    <Name>Airport Closures</Name>
+    <Airport_Closure_List>
+      <Airport>
+        <ARPT>SNA</ARPT>
+        <Reason>!SNA 12/023 SNA AD AP CLSD 2612030730-2612051415</Reason>
+        <Start>Dec 03 at 07:30 UTC.</Start>
+        <Reopen>Dec 05 at 14:15 UTC.</Reopen>
+      </Airport>
+      <Airport>
+        <ARPT>LAS</ARPT>
+        <Reason>!LAS 10/118 LAS AD AP CLSD TO NON SKED TRANSIENT GA ACFT EXC PPR 24HR</Reason>
+        <Start>Oct 28 at 19:26 UTC.</Start>
+        <Reopen>Jan 27 at 23:00 UTC.</Reopen>
+      </Airport>
+    </Airport_Closure_List>
+  </Delay_type>
+</AIRPORT_STATUS_INFORMATION>

@@ -1,0 +1,7 @@
+{"properties": {"periods": [
+ {"number": 1, "name": "Today", "startTime": "2026-12-05T06:00:00-08:00", "endTime": "2026-12-05T18:00:00-08:00",
+  "windSpeed": "5 to 10 mph", "probabilityOfPrecipitation": {"value": 0}, "shortForecast": "Patchy Fog then Sunny",
+  "detailedForecast": "Patchy fog before 10am. Otherwise sunny."},
+ {"number": 2, "name": "Sunday", "startTime": "2026-12-06T06:00:00-08:00", "endTime": "2026-12-06T18:00:00-08:00",
+  "windSpeed": "5 to 10 mph", "probabilityOfPrecipitation": {"value": 0}, "shortForecast": "Sunny", "detailedForecast": "Sunny, high near 61."}
+]}}
