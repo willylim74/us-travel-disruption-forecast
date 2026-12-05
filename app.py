@@ -31,6 +31,16 @@ LEVEL_STYLE = {"Low": ("🟢", "green"), "Moderate": ("🟡", "orange"),
                "High": ("🟠", "red"), "Severe": ("🔴", "red"),
                "Unknown": ("⚪", "gray")}   # the weather couldn't be checked: never shown as green
 
+# Streamlit shows the big numbers ("metrics") on one line and cuts off
+# anything too long with "...". On a narrow screen that hid words like
+# "Unknown" and "Moderate". This small style rule makes them a bit smaller
+# and lets them wrap onto a second line instead of being cut off.
+st.markdown("""<style>
+[data-testid="stMetricValue"] { font-size: 1.9rem; }
+[data-testid="stMetricValue"] * { white-space: normal !important; overflow: visible !important;
+                                   text-overflow: clip !important; }
+</style>""", unsafe_allow_html=True)
+
 st.title("✈️ US travel disruption check")
 st.caption("Pick a US route and date. The tool checks live airport status and weather from "
            "public sources, scores the risk with transparent rules, and suggests what to do.")
@@ -165,7 +175,9 @@ if typical_only:
             f"It can't see this year's weather and can be several points too low in a bad season. "
             f"Check again from **{recheck_from:%a %b %d}**, when forecasts take over.")
 elif beyond_forecast:
-    m1.metric("Risk", "⚪ Not known yet")
+    # Kept short: the big metric text is cut off with "..." when it doesn't
+    # fit its column, so the explanation goes in the small label instead.
+    m1.metric("Risk (no forecast yet)", "⚪ Unknown")
     m2.metric("Score", "–")
     st.warning(f"**No weather forecast covers {a.travel_date:%a %b %d} yet.** Forecasts reach about "
                f"{FORECAST_HORIZON_DAYS} days ahead, so there is nothing to assess this far out. "
@@ -173,7 +185,7 @@ elif beyond_forecast:
 elif a.level == "Unknown":
     # Every weather source failed for at least one airport. We found nothing
     # because we couldn't look, so we say that, in red, instead of "Low".
-    m1.metric("Risk", "⚪ Can't assess")
+    m1.metric("Risk (can't assess)", "⚪ Unknown")
     m2.metric("Score", "–")
     st.error(f"**Live weather for {' and '.join(a.unchecked_airports)} could not be checked.** "
              "This is not an all-clear. See *Sources checked* below for what failed, then try again "
