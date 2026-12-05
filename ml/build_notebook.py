@@ -738,8 +738,10 @@ be bent towards a result we happen to like.
 
 1. **Main score:** the lowest **Brier score on the validation months** wins. Brier rewards
    percentages that are close to what happened, which matters because the app shows the percentage.
-2. **Must beat the spreadsheet:** a model is only eligible if its validation Brier is lower than
-   the route x month rate's.
+2. **Must beat both simple baselines:** a model is only eligible if its validation Brier is lower
+   than the better of the overall rate and the route x month rate. (First written as "beat the route
+   x month rate"; changed on 2026-12-05, before any tuning, after the first run showed the route x
+   month rate is the weaker of the two, so it set the bar too low. Decided by Willy.)
 3. **Tie-break:** if a simpler model is within **0.0005** Brier of the best, the simpler one wins
    (order, simplest first: overall rate, route x month rate, logistic regression, gradient boosting).
 4. **Calibration check:** if the eligible winner's average prediction is more than **2 percentage
@@ -754,17 +756,24 @@ TIE = 0.0005
 ORDER = REQUIRED                                   # simplest first
 
 
+SIMPLE = ["overall rate", "route x month rate"]
+
+
 def select(table):
-    ref = table.loc["route x month rate", "brier"]
-    eligible = table[(table["brier"] < ref) | (table.index == "route x month rate")]
+    bar = table.loc[SIMPLE, "brier"].min()          # the better of the two simple baselines
+    eligible = table[table["brier"] < bar]
+    if eligible.empty:                               # nothing beats them: keep the better simple one
+        return eligible, table.loc[SIMPLE, "brier"].idxmin()
     best = eligible["brier"].min()
     close = [m for m in ORDER if m in eligible.index and eligible.loc[m, "brier"] <= best + TIE]
     return eligible, close[0]
 
 
 eligible, winner = select(baseline)
+bar = baseline.loc[SIMPLE, "brier"].min()
+print(f"Bar to beat: Brier {bar:.5f} ({baseline.loc[SIMPLE, 'brier'].idxmin()})")
 for m in baseline.index:
-    status = "eligible" if m in eligible.index else "excluded (does not beat the route x month rate)"
+    status = "eligible" if m in eligible.index else "not eligible (does not beat the bar)"
     print(f"{m:22s} Brier {baseline.loc[m, 'brier']:.5f}  {status}")
 gap = (baseline.loc[winner, "mean_predicted"] - baseline.loc[winner, "actual_rate"]) * 100
 print(f"\\nPicked by the rules today: {winner}  (average prediction {gap:+.1f} pts vs actual"

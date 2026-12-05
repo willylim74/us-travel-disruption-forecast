@@ -262,15 +262,6 @@ OBS: dict[str, str] = {
         "route averages, which sit mostly in the well-calibrated middle range, but the high end "
         "is worth fixing in tuning."
     ),
-    "rules_check": (
-        "The rules pick gradient boosting, and its average prediction is 1.7 points above reality, "
-        "just inside the 2-point flag. **The check found one weakness in rule 2:** it sets the "
-        "minimum bar at the route x month rate, but that baseline turned out weaker than the plain "
-        "overall rate, so the bar is too low. Under the rules as written, even the overall rate is "
-        "\"eligible\". It does not change today's pick, but before tuning the bar should be the "
-        "better of the two simple baselines. That change needs Willy's approval, so it is not "
-        "applied here."
-    ),
     "split": (
         "Training covers 18 months (October 2024 to March 2026, 4.52 million flights, 23.4% late) "
         "and validation the next 3 (April to June 2026, 772,353 flights, 24.8% late). Validation "
