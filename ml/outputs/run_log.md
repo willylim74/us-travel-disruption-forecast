@@ -1,60 +1,80 @@
 # ML run log
 
-- Run: https://github.com/willylim74/us-travel-disruption-forecast/actions/runs/47523212229
-- Commit: 5db6466b4c5c58d788b5c1fb6c5e801049c02079
-- Finished: 2026-12-05T13:09:21Z on Linux
+- Run: https://github.com/willylim74/us-travel-disruption-forecast/actions/runs/47528795736
+- Commit: 2ebca0f4050f38b01d23921e8b310adba386cb48
+- Finished: 2026-12-05T14:09:18Z on Linux
 - Download: success
-- Notebook: skipped
+- Notebook: success
 - Tests: success
 
 ## fetch (last 40 lines)
 
 ```
-  2025-04: downloading...
-  2024-12: kept 254,300 flights
-  2025-05: downloading...
-  2025-02: kept 221,793 flights
-  2025-06: downloading...
-  2025-03: kept 261,613 flights
-  2025-07: downloading...
-  2025-05: kept 262,918 flights
-  2025-08: downloading...
-  2025-04: kept 254,846 flights
-  2025-09: downloading...
-  2025-06: kept 259,923 flights
-  2025-10: downloading...
-  2025-08: kept 256,572 flights
-  2025-11: downloading...
-  2025-07: kept 267,328 flights
-  2025-12: downloading...
-  2025-09: kept 242,825 flights
-  2026-01: downloading...
-  2025-10: kept 261,461 flights
-  2026-02: downloading...
-  2026-01: kept 236,517 flights
-  2026-03: downloading...
-  2025-11: kept 246,862 flights
-  2026-04: downloading...
-  2025-12: kept 251,973 flights
-  2026-05: downloading...
-  2026-02: kept 223,710 flights
-  2026-06: downloading...
-  2026-03: kept 263,346 flights
-  2026-07: downloading...
-  2026-04: kept 256,737 flights
-  2026-08: downloading...
-  2026-05: kept 259,969 flights
-  2026-09: downloading...
-  2026-07: kept 266,461 flights
-  2026-06: kept 255,647 flights
-  2026-08: kept 257,769 flights
-  2026-09: kept 244,009 flights
+Fetching 24 months: 2024-10 to 2026-09
+  2024-11: already have it
+  2024-10: already have it
+  2025-01: already have it
+  2024-12: already have it
+  2025-03: already have it
+  2025-05: already have it
+  2025-02: already have it
+  2025-04: already have it
+  2025-06: already have it
+  2025-08: already have it
+  2025-07: already have it
+  2025-09: already have it
+  2025-12: already have it
+  2025-11: already have it
+  2025-10: already have it
+  2026-01: already have it
+  2026-03: already have it
+  2026-02: already have it
+  2026-06: already have it
+  2026-05: already have it
+  2026-04: already have it
+  2026-07: already have it
+  2026-08: already have it
+  2026-09: already have it
 Done: 6,058,266 flights. Manifest: /home/runner/work/us-travel-disruption-forecast/us-travel-disruption-forecast/ml/data/MANIFEST.json
+```
+
+## notebook (last 40 lines)
+
+```
+[IPKernelApp] WARNING | Kernel is running over TCP without encryption. All communication (including code and outputs) is sent in plain text and is susceptible to eavesdropping. Use IPC transport or launch with kernel manager-provisioned CurveZMQ keys to enable transport encryption.
+  cell   4 done in    3.7s
+  cell   6 done in    1.9s
+  cell   8 done in    0.0s
+  cell  12 done in    0.0s
+  cell  14 done in    0.2s
+  cell  16 done in    2.9s
+  cell  18 done in    1.3s
+  cell  20 done in    0.5s
+  cell  23 done in    0.0s
+  cell  27 done in    1.3s
+  cell  29 done in    0.3s
+  cell  32 done in    1.1s
+  cell  34 done in    0.4s
+  cell  38 done in    0.8s
+  cell  40 done in    0.7s
+  cell  42 done in    2.6s
+  cell  46 done in    0.4s
+  cell  48 done in    0.7s
+  cell  51 done in    0.9s
+  cell  55 done in    0.3s
+  cell  57 done in    0.3s
+  cell  61 done in   18.3s
+  cell  63 done in    0.9s
+  cell  67 done in    0.0s
+  cell  70 done in    0.1s
+  cell  73 done in    1.1s
+  cell  77 done in    0.0s
+Executed in 43s -> /home/runner/work/us-travel-disruption-forecast/us-travel-disruption-forecast/ml/delay_model.ipynb
 ```
 
 ## tests (last 40 lines)
 
 ```
 .......................                                                  [100%]
-23 passed in 0.43s
+23 passed in 0.39s
 ```

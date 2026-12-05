@@ -43,8 +43,9 @@ is the number closest to what users see.
 spreadsheet would give). Any model has to beat the route-and-month rate on Brier to be used.
 
 **Decision layer.** Points = 0 at or below a "normal" late rate, +12 for every 10 percentage points
-above it, capped at 30, so history alone can reach Moderate but never High. The "normal" anchor
-(about 20%) is checked against the real overall rate in exploration and recorded. This rule is a
+above it, capped at 30, so history alone can reach Moderate but never High. "Normal" is the average
+late rate of the training months, computed at every training run and stored with the model (not a
+fixed number). Exploration found 23.6% across the explored months, against a first guess of 20%. This rule is a
 design choice, not fitted to data; the notebook reports how many routes and months it would move
 to Moderate.
 
@@ -84,5 +85,6 @@ format). Nothing to fetch.
 | 2026-12-05 | Ask before every push to GitHub. | Willy |
 | 2026-12-05 | Label = arrived 15+ min late, cancelled or diverted. Features = route, airline, month, weekday, hour. | Proposed by Claude, approved with the plan |
 | 2026-12-05 | Master copy = the GitHub branch, run by GitHub Actions (`ml-run.yml`), because the sandbox can't reach BTS and Willy works from a phone. | Willy |
+| 2026-12-05 | "Normal" late rate for the points rule = training-months average, re-computed each training run (was a fixed 20%). | Willy |
 | 2026-12-05 | Report PR AUC alongside ROC AUC; neither picks the model. | Willy asked, Claude proposed |
 | 2026-12-05 | Brier on a time-block validation set picks the model; test months used once. | Proposed by Claude in Phase 0, awaiting review |

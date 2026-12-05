@@ -1,0 +1,103 @@
+{
+ "months_total": 24,
+ "flights_total": 6058266,
+ "first_month": "2024-10",
+ "last_month": "2026-09",
+ "test_flights": 768239,
+ "test_from": "2026-07",
+ "test_to": "2026-09",
+ "flights_explored": 5290027,
+ "late_rate": 0.2361,
+ "arrived_late_rate": 0.219,
+ "cancelled_rate": 0.0146,
+ "diverted_rate": 0.0026,
+ "airlines": 15,
+ "airports": 37,
+ "routes": 1181,
+ "cramers_v": {
+  "hour": 0.179,
+  "route": 0.1116,
+  "month": 0.0889,
+  "origin": 0.0692,
+  "dow": 0.0681,
+  "dest": 0.0648,
+  "airline": 0.0607
+ },
+ "route_month_share_30": 0.9746,
+ "route_rate_p10": 0.1644,
+ "route_rate_p90": 0.2932,
+ "year_over_year": [
+  {
+   "years": "2024 vs 2025",
+   "route-months": 2431,
+   "pearson": 0.408,
+   "spearman": 0.415,
+   "mean abs gap (pts)": 8.7
+  },
+  {
+   "years": "2025 vs 2026",
+   "route-months": 4788,
+   "pearson": 0.331,
+   "spearman": 0.363,
+   "mean abs gap (pts)": 7.4
+  }
+ ],
+ "candidates": [
+  {
+   "feature": "days_to_holiday",
+   "kind": "number",
+   "pearson": -0.0086,
+   "spearman": -0.0157,
+   "cramers_v (5 bins)": 0.0321
+  },
+  {
+   "feature": "origin_hour_load",
+   "kind": "number",
+   "pearson": 0.0084,
+   "spearman": 0.0111,
+   "cramers_v (5 bins)": 0.0245
+  },
+  {
+   "feature": "day_load",
+   "kind": "number",
+   "pearson": 0.074,
+   "spearman": 0.0716,
+   "cramers_v (5 bins)": 0.0759
+  },
+  {
+   "feature": "route",
+   "kind": "category",
+   "pearson": null,
+   "spearman": null,
+   "cramers_v (5 bins)": 0.1116
+  }
+ ],
+ "anchor_share_zero": 0.4044,
+ "anchor_share_moderate": 0.1291,
+ "anchor_train": 0.2342,
+ "anchor_train_share_zero": 0.5839,
+ "anchor_train_share_moderate": 0.0709,
+ "blocks": [
+  {
+   "block": "train",
+   "months": "2024-10 to 2026-03",
+   "count": 18,
+   "flights": 4517674,
+   "late rate": "23.4%"
+  },
+  {
+   "block": "validation",
+   "months": "2026-04 to 2026-06",
+   "count": 3,
+   "flights": 772353,
+   "late rate": "24.8%"
+  },
+  {
+   "block": "test (locked)",
+   "months": "2026-07 to 2026-09",
+   "count": 3,
+   "flights": 768239,
+   "late rate": "not examined"
+  }
+ ]
+}
