@@ -46,6 +46,8 @@ def template_summary(a: Assessment) -> str:
         evidence = f"Main driver: {top.title} at {top.airport} ({top.source})."
         if len(scored) > 1:
             evidence += f" {len(scored) - 1} other signal(s) noted."
+    if a.level == "Unknown":   # we couldn't look, so we must not sound reassuring
+        return f"{route}: risk unknown. {a.actions[0]}"
     return (f"{route}: {a.level} disruption risk (score {a.score}/100, confidence {a.confidence.lower()}). "
             f"{evidence} Recommended: {a.actions[0]}")
 
@@ -60,6 +62,7 @@ def _evidence_for_llm(a: Assessment) -> str:
         "signals": [{"source": s.source, "airport": s.airport, "title": s.title,
                      "detail": s.detail, "points": s.points} for s in a.signals if s.points > 0][:12],
         "unavailable_sources": [f"{r.source} ({r.airport})" for r in a.sources if not r.ok],
+        "weather_not_checked_at": a.unchecked_airports,
         "recommended_actions": a.actions,
     }, indent=1)
 
@@ -70,7 +73,9 @@ SYSTEM_PROMPT = (
     "Do not change, question or re-derive the risk level, score or confidence. "
     "Use only the evidence provided; never add weather or events that are not in it. "
     "Write 2-4 plain sentences: the risk and its main cause, then the most important action. "
-    "If sources were unavailable or confidence is low, say so briefly. No headings, no bullet points."
+    "If sources were unavailable or confidence is low, say so briefly. "
+    "If the risk level is Unknown, say plainly that the weather could not be checked and the trip "
+    "must not be treated as safe. No headings, no bullet points."
 )
 
 

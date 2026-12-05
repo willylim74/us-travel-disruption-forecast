@@ -24,9 +24,16 @@ Open-Meteo. Each is described under [Sources](#sources).
 pattern*, such as "usually 37% late on January Sundays", clearly labelled as a starting guess and
 not a forecast. See [Stretch goal](#stretch-goal-typical-pattern-from-past-flights).
 
+**Where to start reading:** [How to run it](#how-to-run-it) (2 minutes, then switch on Demo
+mode), [How it works](#how-it-works), [Decisions and trade-offs](#decisions-and-trade-offs),
+[Where AI is used](#where-ai-is-used) and [Before production](#before-production). The ML
+[stretch goal](#stretch-goal-typical-pattern-from-past-flights) is a separate extra and can be
+read last.
+
 ## How to run it
 
-You need Python installed. In a terminal, from this folder:
+You need Python 3.12 or 3.13 installed (the versions it is tested on; 3.14 is not supported yet,
+because the saved ML model is tied to one version of its library). In a terminal, from this folder:
 
 ```bash
 python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
@@ -47,6 +54,8 @@ nearest airport). **Travel date** is a calendar from today up to 30 days ahead.
 **Demo mode** (a switch in the left-hand sidebar) uses saved example data instead of the live
 internet: a winter storm heading for New York and a "ground stop" at San Francisco, with "today"
 set to Saturday Dec 5 2026. Use it when the real weather is calm, or when there's no internet.
+Demo mode only knows the airports in the list: a typed-in city like "Boise" needs live mode,
+because finding it means asking the internet.
 
 **Optional AI-written summary (free, with Google Gemini):** with a Gemini API key, an AI model
 writes the short summary paragraph. Without a key the app uses a fixed fill-in-the-blanks summary.
@@ -183,6 +192,12 @@ the airport").
 
 If any source fails to answer, confidence drops one step and the page names the missing source. A
 source being down never crashes the app: the app simply works with what it has.
+
+**Failing safe.** "No bad weather found" only means "Low" if the app could actually look. If every
+weather source for one end of the trip failed (no internet, services down), the page shows
+**"Can't assess"** in place of a green "Low", confidence drops to Very low, and the first action
+says to check weather.gov and the airline by hand. Evidence that *was* found still counts, so a
+ground stop still shows as High, with a warning that the real risk may be higher.
 
 ## Sources
 
@@ -392,6 +407,35 @@ The app never contacts BTS. It only reads the saved model in `ml/model/`. The co
   predictions (on 200 saved flights), and another confirms the figures in this section match the
   saved results.
 
+## Decisions and trade-offs
+
+<!-- TODO(Willy): this section is a draft. Edit it into your own words, and fill in the time line. -->
+
+- **Who it is for decided the layout.** An Ops person checking a trip wants the answer in ten
+  seconds and evidence they can defend if asked. So the page leads with one word (Low to Severe),
+  a confidence and what to do, and puts every piece of evidence underneath with a link to check it.
+- **Which sources.** Airport operations and weather at either end cause most trip disruption, so
+  I picked the official, free, no-sign-up sources for both: the FAA for the airports, the NWS for
+  official US weather, and Open-Meteo to reach past the NWS's 7 days and to cross-check it.
+  Flight-level status (is *this* flight late?) would be the most useful next source, but the
+  services that offer it need a sign-up and mostly charge, which the brief rules out.
+- **Rules, not AI, for the score.** The same evidence always gives the same answer, every point
+  traces back to one piece of evidence, and an AI model can't invent a storm. AI only words the
+  summary, and is optional.
+- **Worst signal, not a sum.** Two forecasts describing one storm would otherwise count it twice.
+  Agreement between *different kinds* of evidence adds a small bonus instead.
+- **Honest about what it doesn't know.** "Not known yet" beyond the forecasts and "Can't assess"
+  when the sources fail, never a reassuring green "Low" in either case. A false all-clear is the
+  most costly mistake this tool can make.
+- **Streamlit for the screen, plain Python for the logic.** Streamlit was the fastest way to a
+  working page. All the logic lives in `core/`, so a real web API (FastAPI) or a Slack bot could
+  replace the page without touching it (see [Before production](#before-production)).
+- **A list of 37 airports, not every airport.** Enough for the big routes in a prototype; typed-in
+  cities still work by finding the nearest listed airport, and the page says when it did that.
+- **Time and scope.** <!-- TODO(Willy): be honest and specific, e.g. "The core tool took about
+  N hours. The ML stretch goal was a deliberate extra on top, because ...; the app works the same
+  with it switched off." -->
+
 ## Assumptions
 
 - **People fly.** Each city maps to one main airport. Cities with several airports pick the main
@@ -421,6 +465,8 @@ model is not a chatbot or a language model: it is a statistical model that learn
 past flights, gives the same answer for the same question every time, and runs inside the app with
 no internet. Its points go through the same written-down scoring rules as every other source.
 
+<!-- TODO(Willy): rewrite "Building it" in your own words: what Claude Code did, what you decided,
+what you checked yourself, and one or two places where the AI got it wrong and how you caught it. -->
 **Building it:** the prototype was built with Claude Code (Anthropic's coding agent) from my
 design decisions based on my own ML prompt playbook: architecture, source choice, the rules-not-LLM scoring principle and the confidence model.
 
