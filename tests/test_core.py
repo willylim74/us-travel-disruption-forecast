@@ -20,6 +20,16 @@ from core.sources import faa, nws, openmeteo
 from core.airports import AIRPORTS
 
 TODAY = DEMO_TODAY                 # Sat 2026-12-05
+
+
+@pytest.fixture(autouse=True)
+def no_history_model(monkeypatch, tmp_path):
+    # These tests check the live sources and the rules, so they pin the numbers
+    # they expect. Point the history source at an empty folder so the trained
+    # model (when one exists) can't change those numbers. It has its own
+    # tests in test_history.py.
+    from core.sources import history
+    monkeypatch.setattr(history, "MODEL_DIR", tmp_path)
 TOMORROW = date(2026, 12, 6)
 
 

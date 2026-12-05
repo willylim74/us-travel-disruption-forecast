@@ -27,7 +27,7 @@ You need Python installed. In a terminal, from this folder:
 python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 streamlit run app.py          # opens the app in your browser at http://localhost:8501
-pytest -q                     # runs the 24 automatic checks (no internet needed)
+pytest -q                     # runs the automatic checks (no internet needed)
 ```
 
 Line by line: the first line makes a private, self-contained Python setup for this project (a
@@ -47,6 +47,10 @@ set to Saturday Dec 5 2026. Use it when the real weather is calm, or when there'
 (`export ANTHROPIC_API_KEY=...`), an AI model writes the short summary paragraph. You can choose
 the model with `SUMMARY_MODEL` (default `claude-opus-5-5`). Without a key the app uses a fixed
 fill-in-the-blanks summary. Nothing else changes: the AI never sets the score.
+
+**Typical pattern from past flights** (a switch in the sidebar) is the [stretch goal](#stretch-goal-typical-pattern-from-past-flights):
+a model trained on real US flight records. It is on whenever the trained model files are in
+`ml/model/`, and the app works the same without them.
 
 Other optional settings: `NWS_USER_AGENT` (the National Weather Service asks every program that
 uses it to send a name tag identifying itself), `HTTP_TIMEOUT_S` (how many seconds to wait for a
@@ -68,11 +72,13 @@ flowchart TD
     A --> S2["NWS weather alerts<br/>official warnings"]
     A --> S3["NWS forecast<br/>about 7 days ahead"]
     A --> S4["Open-Meteo forecast<br/>about 16 days ahead"]
+    A -. "stretch goal" .-> S5["Typical pattern from past flights<br/>model trained on BTS records"]
 
     S1 --> SIG["Signals<br/>every piece of evidence in one common format"]
     S2 --> SIG
     S3 --> SIG
     S4 --> SIG
+    S5 -. "points only beyond<br/>the forecast range" .-> SIG
 
     SIG --> R["Scoring rules<br/>points per piece of evidence,<br/>worst one per airport counts"]
     R --> OUT["Result"]
@@ -102,6 +108,7 @@ core/assess.py  assess_trip(origin, destination, when)
         faa.py        live ground stops, slowed departures, delays, closures
         nws.py        official weather warnings + 7-day forecast
         openmeteo.py  16-day forecast as numbers (snow, wind gusts, weather type)
+        history.py    stretch goal: how often this route is usually late (trained model)
    4. scoring.py    fixed rules -> score, risk level, confidence, actions
    5. summarize.py  writes the summary: a template, or optionally an AI model
 ```
@@ -145,7 +152,7 @@ the airport").
 | 0 to 2 days | High | Short-range forecasts are good, and the FAA's live status applies (in full today, at half weight tomorrow) |
 | 3 to 6 days | Medium | Both weather forecasts cover it, but they can still change |
 | 7 to 15 days | Low | Only Open-Meteo forecasts this far ahead |
-| 16+ days | Very low | No forecast reaches this far. The app shows "Not known yet" (never "Low") and the date to check again |
+| 16+ days | Very low | No forecast reaches this far. The app shows the route's *typical pattern* from past flights, clearly labelled, or "Not known yet" (never "Low") if there is no model or route data. Either way it gives the date to check again |
 
 If any source fails to answer, confidence drops one step and the page names the missing source. A
 source being down never crashes the app: the app simply works with what it has.
@@ -199,12 +206,68 @@ Quick reference for developers:
 | [NWS alerts](https://www.weather.gov/documentation/services-web-api) `api.weather.gov/alerts/active?point=` | Official warnings and advisories | ~0-7 days | Kept only if the alert's start/end covers the travel day in local time |
 | [NWS forecast](https://www.weather.gov/documentation/services-web-api) `api.weather.gov/points/{lat},{lon}` → forecast | Day/night forecast text | ~7 days | Keyword and wind rules on the travel day's periods |
 | [Open-Meteo](https://open-meteo.com/) forecast + geocoding | Numeric daily forecast; finding typed places | 16 days | US units requested (inches, mph) |
+| [BTS On-Time Performance](https://www.transtats.bts.gov/ONTIME/) (stretch goal) | How often a route is usually late | Any date (a typical pattern, not a forecast) | Downloaded once to train a model in `ml/`; the app reads only the saved model, never the internet |
 
-Considered but not built into the app yet: **BTS on-time statistics**, the US Bureau of
-Transportation Statistics' record of how often past flights were late, by airport and month ("ORD
-in December is late 28% of the time"). It is the natural next source for trips beyond the reach of
-any forecast. Early work on a delay model from this data is in the `ml/` folder (see
-`ml/PROJECT.md`); the app does not use it yet.
+## Stretch goal: typical pattern from past flights
+
+This part is extra, and separate from the main tool: the app works the same without it. It answers
+a different question from the four sources above. They say what is happening **now** or in the
+**forecast**. This says what **usually** happens on a route, from two years of real flight records.
+
+**The data.** The US Bureau of Transportation Statistics (BTS) publishes a record of every flight
+by the big US airlines: when it was scheduled, when it arrived, and whether it was cancelled. We
+kept the flights between the app's 37 airports and called a flight "late" if it arrived 15 or more
+minutes late, was cancelled, or was diverted to another airport.
+
+**The model.** A machine-learning model (gradient boosting, a method that builds many small
+decision trees, each one correcting the last) learned the chance of "late" from six things you
+know when you book: from, to, airline, month, day of the week and departure hour. It was trained
+on 5,290,027 flights from October 2024 to June 2026. The whole process, with every chart and
+decision, is in the notebook `ml/delay_model.ipynb`, run by GitHub Actions (GitHub's free service
+that runs code on its own computers) from `.github/workflows/ml-run.yml`.
+
+**How we tested it.** The rules for picking a model were written down before any model was tried.
+Three months of flights the model had never seen (July to September 2026) were kept locked away and
+used exactly once, at the very end. The main score is the Brier score: the average squared gap
+between the predicted chance and what happened (0 is perfect, lower is better).
+
+| | Brier score (95% range) | How well it ranks flights (ROC AUC, 0.5 = guessing) |
+|---|---|---|
+| This model | 0.1916 (0.1849 to 0.1977) | 0.704 |
+| Simpler model (logistic regression) | 0.1965 | 0.679 |
+| Same guess for every flight (the average late rate) | 0.2162 | 0.5 |
+
+So it beats both simpler approaches on flights it had never seen.
+
+**How the app uses it.** For a route, the app takes the usual mix of airlines and departure times
+on that route and asks the model about each one for the chosen month and weekday. It compares the
+answer with "normal", the average late rate of the training flights (23.6%). This evidence is a
+*typical pattern*, not a forecast, so it is used carefully:
+
+- **Within about 15 days**, live forecasts cover the date. The pattern is shown as background
+  ("usually 31% late on December Sundays") and adds **0 points**: today's evidence decides.
+- **Beyond 15 days**, there is no live evidence. The pattern gets points (0 at or below normal,
+  +12 for every 10 percentage points above, at most 30, so on its own it can reach Moderate but
+  never High). The page says clearly that it is a typical pattern, keeps confidence at Very low,
+  and gives the date to check again. If evenings on the route are clearly worse than mornings,
+  it suggests an early flight.
+- It **never counts as agreeing** with a live warning: a route that is often late doesn't make
+  today's storm more likely.
+
+**Limits, plainly:**
+
+- **It under-predicts bad seasons.** In the test months 30.4% of flights were late but the model
+  expected 25.9%. It learns averages, and summer 2026 was worse than average. We reported this
+  rather than adjusting the model after seeing the test.
+- **It knows nothing about this year's weather**, holidays, strikes or airline troubles.
+- **The data is two to three months old** when BTS publishes it, so the model has to be re-run to
+  stay current.
+- **Route level only:** it doesn't know your exact flight number, and routes with no nonstop
+  flights in the data get no estimate.
+- **The model file only loads in the same version of scikit-learn** (the machine-learning library)
+  that saved it, so that version is pinned in `requirements.txt`.
+- An automatic test checks that the app's copy of the model gives exactly the notebook's numbers,
+  and that the figures in this section match the saved results.
 
 ## Assumptions
 
@@ -255,8 +318,8 @@ What would change to turn this prototype into a real service:
    (BTS on-time data, cancellations), and tune the points and thresholds so the tool flags as many
    truly disrupted trips as possible (recall) without too many false alarms (precision). Today the
    numbers are expert guesses.
-6. **History for far-off trips:** add BTS on-time records so trips beyond the forecast range get a
-   seasonal "how often is this route late in December" estimate instead of "no data".
+6. **Keep the history model fresh:** re-run the notebook monthly as BTS publishes new data, add
+   holidays as a feature, and watch for seasons that are worse than the training average.
 7. **Better data checks:** a full airport database (every commercial airport, with both its
    3-letter IATA code and 4-letter ICAO code), checks that each source's reply has the expected
    shape, and tests that raise an alarm when a provider changes its format.

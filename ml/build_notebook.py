@@ -1070,6 +1070,37 @@ ax.set_xlabel("predicted chance of being late"); ax.set_ylabel("share actually l
 ax.set_title("Calibration on the test months"); plt.tight_layout(); plt.show()
 ''')
 obs("test_detail")
+md("""
+## 25. Files for the app
+
+The saved model above includes our own `CategoryCoder`, which only exists inside this notebook, so
+the app could not open it. This cell splits it into parts the app can read with scikit-learn alone:
+the trees, and the airport and airline numbering (in `meta.json`). It also saves 200 validation
+flights with this notebook's predictions, so an automatic test can prove the app's copy predicts
+exactly the same numbers. Nothing is re-trained here.
+""")
+code('''
+import joblib
+MODEL_DIR = Path(os.getenv("ML_MODEL_DIR", "model"))
+pipe_file, trees_file = MODEL_DIR / "delay_model.joblib", MODEL_DIR / "delay_model_trees.joblib"
+if pipe_file.exists():
+    pipe = joblib.load(pipe_file)
+    meta_app = json.loads((MODEL_DIR / "meta.json").read_text())
+    if hasattr(pipe, "steps") and isinstance(pipe[0], CategoryCoder):
+        joblib.dump(pipe[-1], trees_file, compress=3)
+        meta_app["vocab"] = {k: list(v) for k, v in pipe[0].vocab_.items()}
+        meta_app["categorical"] = list(CATEGORICAL)
+        ref = X_va.sample(200, random_state=SEED)
+        ref.assign(predicted=pipe.predict_proba(ref)[:, 1]).to_csv(MODEL_DIR / "reference_predictions.csv", index=False)
+        (MODEL_DIR / "meta.json").write_text(json.dumps(meta_app, indent=1))
+        pipe_file.unlink()                     # the app files replace it
+        print(f"Split the model into {trees_file.name} + vocabulary in meta.json; saved 200 reference predictions.")
+    else:
+        print("The chosen model is not a CategoryCoder pipeline; nothing to split.")
+else:
+    print("App files already exist:", sorted(p.name for p in MODEL_DIR.iterdir()))
+''')
+
 code('''
 import platform
 import sklearn

@@ -2146,6 +2146,7 @@ source = { virtual = "." }
 dependencies = [
     { name = "anthropic" },
     { name = "requests" },
+    { name = "scikit-learn" },
     { name = "streamlit" },
 ]
 
@@ -2170,7 +2171,8 @@ ml = [
 requires-dist = [
     { name = "anthropic", specifier = ">=0.70" },
     { name = "requests", specifier = ">=2.31" },
-    { name = "streamlit", specifier = ">=1.40" },
+    { name = "scikit-learn", specifier = "==1.9.1" },
+    { name = "streamlit", specifier = ">=1.45" },
 ]
 
 [package.metadata.requires-dev]

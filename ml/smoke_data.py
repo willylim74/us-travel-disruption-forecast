@@ -40,6 +40,8 @@ def write_fake_months(out_dir: Path, start: str = "2024-10", months: int = 24,
         month = pd.DatetimeIndex(day).month.to_numpy()
         # Planted patterns: evenings, EWR and December/July are worse.
         p = 0.12 + 0.012 * np.clip(hour - 8, 0, None) + 0.08 * (origin == "EWR") + 0.06 * np.isin(month, [7, 12])
+        # An interaction a straight-line model can't capture: summer evenings are much worse.
+        p = p + 0.25 * ((hour >= 17) & np.isin(month, [4, 5, 6, 7]))
         late = rng.random(n) < p
         cancelled = late & (rng.random(n) < 0.08)
         diverted = late & ~cancelled & (rng.random(n) < 0.01)
