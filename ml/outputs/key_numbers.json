@@ -121,7 +121,7 @@
    "mean_predicted": 0.2613,
    "actual_rate": 0.2476,
    "route_month_error_pts": 7.886,
-   "fit_seconds": 0.5
+   "fit_seconds": 0.6
   },
   {
    "model": "logistic regression",
@@ -143,7 +143,7 @@
    "mean_predicted": 0.2643,
    "actual_rate": 0.2476,
    "route_month_error_pts": 6.4905,
-   "fit_seconds": 44.1
+   "fit_seconds": 44.7
   }
  ],
  "baseline_winner": "gradient boosting"
