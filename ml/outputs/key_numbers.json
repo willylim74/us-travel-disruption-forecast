@@ -121,7 +121,7 @@
    "mean_predicted": 0.2613,
    "actual_rate": 0.2476,
    "route_month_error_pts": 7.886,
-   "fit_seconds": 0.6
+   "fit_seconds": 0.3
   },
   {
    "model": "logistic regression",
@@ -132,7 +132,7 @@
    "mean_predicted": 0.2617,
    "actual_rate": 0.2476,
    "route_month_error_pts": 6.2303,
-   "fit_seconds": 9.2
+   "fit_seconds": 5.2
   },
   {
    "model": "gradient boosting",
@@ -143,7 +143,7 @@
    "mean_predicted": 0.2643,
    "actual_rate": 0.2476,
    "route_month_error_pts": 6.4905,
-   "fit_seconds": 45.4
+   "fit_seconds": 28.6
   }
  ],
  "baseline_winner": "gradient boosting",
@@ -151,7 +151,7 @@
   "pass": true,
   "fails_when_nudged": true
  },
- "tuning_minutes": 20.8,
+ "tuning_minutes": 12.2,
  "best_params": {
   "learning_rate": 0.1033937969193011,
   "max_leaf_nodes": 47,
@@ -180,7 +180,7 @@
    "mean_predicted": 0.2613,
    "actual_rate": 0.2476,
    "route_month_error_pts": 7.886,
-   "fit_seconds": 0.6
+   "fit_seconds": 0.3
   },
   {
    "model": "logistic regression",
@@ -191,7 +191,7 @@
    "mean_predicted": 0.2617,
    "actual_rate": 0.2476,
    "route_month_error_pts": 6.2303,
-   "fit_seconds": 9.2
+   "fit_seconds": 5.2
   },
   {
    "model": "gradient boosting",
@@ -202,7 +202,7 @@
    "mean_predicted": 0.2643,
    "actual_rate": 0.2476,
    "route_month_error_pts": 6.4905,
-   "fit_seconds": 45.4
+   "fit_seconds": 28.6
   },
   {
    "model": "tuned gradient boosting",
@@ -213,7 +213,7 @@
    "mean_predicted": 0.2641,
    "actual_rate": 0.2476,
    "route_month_error_pts": 7.0004,
-   "fit_seconds": 331.5
+   "fit_seconds": 197.6
   }
  ],
  "final_model": "gradient boosting",
