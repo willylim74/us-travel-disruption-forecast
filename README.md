@@ -60,6 +60,37 @@ library that turns a script into a web page) only collects the inputs and shows 
 the thinking is in the `core/` folder, so the same logic could later sit behind a different screen
 or a chat bot.
 
+```mermaid
+flowchart TD
+    U["You pick: From, To, Travel date"] --> A["Find the airports<br/>(e.g. New York → JFK)<br/>and how many days away the trip is"]
+
+    A --> S1["FAA airport status<br/>live ground stops, delays, closures"]
+    A --> S2["NWS weather alerts<br/>official warnings"]
+    A --> S3["NWS forecast<br/>about 7 days ahead"]
+    A --> S4["Open-Meteo forecast<br/>about 16 days ahead"]
+
+    S1 --> SIG["Signals<br/>every piece of evidence in one common format"]
+    S2 --> SIG
+    S3 --> SIG
+    S4 --> SIG
+
+    SIG --> R["Scoring rules<br/>points per piece of evidence,<br/>worst one per airport counts"]
+    R --> OUT["Result"]
+
+    OUT --> O1["Risk<br/>Low / Moderate / High / Severe + score"]
+    OUT --> O2["Evidence<br/>with links to check it"]
+    OUT --> O3["What to do"]
+    OUT --> O4["Confidence"]
+
+    OUT -. "optional" .-> AI["AI-written summary<br/>wording only, never changes the score"]
+    OUT --> T["Template summary<br/>when no AI is used"]
+```
+
+The four sources are asked at the same time. If one doesn't answer, the app carries on with the
+rest and lowers its confidence.
+
+In more detail, with the file that does each step:
+
 ```
 app.py (the web page: inputs and display only)
    │
