@@ -67,11 +67,13 @@ def _label_for(code: str) -> int:
 # The date range offered by the calendar. "Today" is the earliest date that
 # is still today anywhere in the US (Honolulu is the last to change day),
 # so no traveller sees their own today greyed out. The last date offered is
-# as far ahead as our longest weather forecast reaches (Open-Meteo, ~16
-# days); beyond that we would have no evidence to show. Demo mode pretends
-# today is Sat Dec 5 2026, so the calendar follows that.
+# 30 days ahead, so people can check trips they are planning. Note that
+# weather forecasts only reach about 15 days; for dates beyond that the
+# results page says plainly that there is no forecast yet. Demo mode
+# pretends today is Sat Dec 5 2026, so the calendar follows that.
+MAX_DAYS_AHEAD = 30
 today = DEMO_TODAY if demo else datetime.now(ZoneInfo("Pacific/Honolulu")).date()
-last_day = today + timedelta(days=FORECAST_HORIZON_DAYS)
+last_day = today + timedelta(days=MAX_DAYS_AHEAD)
 
 # st.form groups the inputs so the check only runs when "Assess" is pressed.
 with st.form("trip"):
@@ -89,8 +91,9 @@ with st.form("trip"):
     # we can't assess (the past, and beyond the forecast range).
     when = st.date_input("Travel date", value=today + timedelta(days=1),
                          min_value=today, max_value=last_day, format="MM/DD/YYYY",
-                         help=f"Pick a date from today up to {FORECAST_HORIZON_DAYS} days ahead "
-                              "(as far as the weather forecasts reach).")
+                         help=f"Pick a date from today up to {MAX_DAYS_AHEAD} days ahead. Weather "
+                              f"forecasts only reach about {FORECAST_HORIZON_DAYS} days, so later "
+                              "dates get a 'check again closer to the date' answer.")
     submitted = st.form_submit_button("Assess", type="primary", width="stretch")
 
 # A picked label becomes its airport code ("SFO"); typed-in text is passed
@@ -120,18 +123,36 @@ st.subheader(f"{a.origin.iata} → {a.destination.iata} · {a.travel_date:%a %b 
 if demo:
     st.warning("Demo mode: sample data, not live conditions.")
 
+# Is the trip further away than any weather forecast reaches? Then "no
+# signals found" does NOT mean "low risk": it means "nobody knows yet".
+# We say that plainly instead of showing a reassuring green "Low".
+beyond_forecast = a.days_out > FORECAST_HORIZON_DAYS
+recheck_from = a.travel_date - timedelta(days=FORECAST_HORIZON_DAYS)
+
 m1, m2, m3 = st.columns(3)
-m1.metric("Risk", f"{icon} {a.level}")
-m2.metric("Score", f"{a.score}/100")
+if beyond_forecast:
+    m1.metric("Risk", "⚪ Not known yet")
+    m2.metric("Score", "–")
+    st.warning(f"**No weather forecast covers {a.travel_date:%a %b %d} yet.** Forecasts reach about "
+               f"{FORECAST_HORIZON_DAYS} days ahead, so there is nothing to assess this far out. "
+               f"This is not a 'low risk' result. Check again from **{recheck_from:%a %b %d}**.")
+else:
+    m1.metric("Risk", f"{icon} {a.level}")
+    m2.metric("Score", f"{a.score}/100")
 m3.metric("Confidence", a.confidence)
 
-st.markdown(f"**Summary** · _{'AI: ' + a.summary_by if a.summary_by != 'template' else 'template'}_")
-st.write(a.summary)
+if not beyond_forecast:   # the normal summary would wrongly read as "all clear"
+    st.markdown(f"**Summary** · _{'AI: ' + a.summary_by if a.summary_by != 'template' else 'template'}_")
+    st.write(a.summary)
 
 # ------------------------------------------------------------------ ACTIONS
 st.markdown("### What to do")
-for act in a.actions:
-    st.markdown(f"- {act}")
+if beyond_forecast:
+    st.markdown(f"- Nothing to act on yet. Check this route again from {recheck_from:%a %b %d}, "
+                "when the first forecasts for your date appear.")
+else:
+    for act in a.actions:
+        st.markdown(f"- {act}")
 
 # ----------------------------------------------------------------- EVIDENCE
 st.markdown("### Evidence")
