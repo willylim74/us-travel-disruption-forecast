@@ -15,3 +15,4 @@ ml/checkpoints/
 ml/outputs_smoke/
 # NOT ignored on purpose (a fresh clone needs them, see ml/PROJECT.md):
 #   ml/outputs/, ml/model/, ml/delay_model.ipynb
+secrets.toml
