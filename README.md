@@ -77,12 +77,52 @@ stop: confirm the flight before leaving for the airport").
 | 0-2 | High | Short-range forecasts are good. FAA live status applies (today full weight, tomorrow half) |
 | 3-6 | Medium | NWS + Open-Meteo forecasts, which can still change |
 | 7-15 | Low | Only Open-Meteo reaches this far |
-| 16+ | Very low | No forecast. The app says to re-check within a week of travel |
+| 16+ | Very low | No forecast. The app shows "Not known yet" and the date to check again |
 
 Any source that fails drops confidence one level and is listed by name. A source being down never
 crashes the app: the adapter returns `ok=False` and the report is built from what is available.
 
 ## Sources
+
+All four are free, public and need no sign-up or API key. In plain terms:
+
+**1. FAA airport status (NAS Status).** The Federal Aviation Administration (the US government
+agency that runs air traffic control) publishes a live feed of what is happening at US airports
+right now. The app reads four kinds of event from it: *ground stops* (flights to an airport are
+held at their departure airports, the most serious), *ground delay programs* (flights are released
+slowly, with an average delay), general *arrival/departure delays*, and *closures* of an airport or
+runway for a set time. Limits: it is a snapshot of now, not a forecast, so it counts in full for
+travel today, at half weight for tomorrow, and not at all after that (except closures with dates).
+It covers US airports only. Check it yourself at [nasstatus.faa.gov](https://nasstatus.faa.gov/).
+
+**2. NWS weather alerts.** The National Weather Service (part of NOAA, the US government's weather
+agency) issues official warnings written by its meteorologists for a specific area, such as a
+"Winter Storm Warning" or "Dense Fog Advisory". These are the strongest weather evidence in the
+app, because a human expert issued them for that place. The app asks for the alerts active at each
+airport's location and keeps only those whose start and end times cover the travel day. Limits:
+alerts are usually issued at most a few days ahead, so they are not checked for trips 8 or more days
+out, and they cover the US only. See [alerts.weather.gov](https://alerts.weather.gov/).
+
+**3. NWS forecast.** The same agency's ordinary day-by-day forecast for a point on the map, in words
+("Heavy snow, 90% chance", winds "15 to 30 mph"). The app reads the forecast periods for the travel
+day (for example "Saturday" and "Saturday Night") and applies its own rules: snow, ice,
+thunderstorms, fog and strong wind are trouble for flights. Limits: it reaches about 7 days ahead
+(the app uses it up to 6 days), it is written text so the app has to read keywords, and it covers
+the US only. See [weather.gov](https://www.weather.gov/) and the
+[API documentation](https://www.weather.gov/documentation/services-web-api).
+
+**4. Open-Meteo.** An open-source weather service that combines forecasts from more than 15
+national weather agencies (including NOAA, plus the European ECMWF) into one simple API. The app asks
+for numbers for the travel day at each airport: snowfall in inches, rain, chance of rain, strongest
+wind gusts in mph, and a standard weather code (for fog, freezing rain, thunderstorms and so on). It
+does two jobs: it reaches further ahead than the NWS (about 16 days), so it is the only weather
+evidence for trips 7 to 15 days out, and it is a cross-check when the NWS sees the same thing or is
+down. Its geocoding service also turns a typed place name like "Boise" into map coordinates, so the
+app can pick the nearest airport. Limits: forecasts more than a week out are rough, which is why
+confidence drops with distance; and the free API is for non-commercial use, so a production version
+(over 10,000 calls a day, or commercial) would need a paid plan. See [open-meteo.com](https://open-meteo.com/).
+
+Quick reference:
 
 | Source | Used for | Horizon | Notes |
 |---|---|---|---|
