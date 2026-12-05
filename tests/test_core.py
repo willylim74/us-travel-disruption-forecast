@@ -154,3 +154,17 @@ def test_far_future_is_very_low_confidence():
 def test_past_date_rejected():
     with pytest.raises(ValueError):
         assess_trip("JFK", "SFO", "2026-12-01", today=TODAY, use_llm=False)
+
+
+def test_city_lookup_failure_is_a_friendly_error(monkeypatch):
+    # Pretend the map service is down: resolve() should give a plain
+    # ValueError (which the page shows nicely), not a crash.
+    import pytest
+    from core import airports
+    from core.http import SourceError
+
+    def broken(*args, **kwargs):
+        raise SourceError("network error")
+    monkeypatch.setattr(airports, "get_json", broken)
+    with pytest.raises(ValueError, match="Couldn't look up 'Boise'"):
+        airports.resolve("Boise")

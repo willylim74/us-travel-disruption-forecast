@@ -24,7 +24,7 @@ import math
 import re
 from typing import Optional
 
-from .http import get_json
+from .http import SourceError, get_json
 from .models import Airport
 
 # Short names for the four main US time zones, to keep the table readable.
@@ -140,10 +140,17 @@ def resolve(query: str) -> tuple[Airport, Optional[str]]:
             return ap, f"'{raw}' mapped to {ap.iata}"
     # 3. Anything else: ask the map service where it is (US places only),
     #    then take the nearest airport from our list.
-    data = get_json(
-        "https://geocoding-api.open-meteo.com/v1/search",
-        params={"name": raw.split(",")[0].strip(), "count": 5, "countryCode": "US", "language": "en"},
-    )
+    #    If the map service can't be reached (no internet, site down), we
+    #    turn that technical failure into a plain message for the user,
+    #    instead of letting the page crash with an error dump.
+    try:
+        data = get_json(
+            "https://geocoding-api.open-meteo.com/v1/search",
+            params={"name": raw.split(",")[0].strip(), "count": 5, "countryCode": "US", "language": "en"},
+        )
+    except SourceError:
+        raise ValueError(f"Couldn't look up '{raw}' right now (the map service didn't respond). "
+                         "Pick an airport from the list, or try again in a moment.") from None
     results = (data or {}).get("results") or []
     if not results:
         raise ValueError(f"Could not find a US location for '{raw}'")

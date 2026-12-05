@@ -12,12 +12,16 @@ from __future__ import annotations
 
 import os
 from contextlib import nullcontext
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
 
 import streamlit as st
 
 from core import assess_trip
+from core.airports import AIRPORTS
 from core.demo import DEMO_TODAY, demo_mode
 from core.http import clear_cache
+from core.sources.openmeteo import FORECAST_HORIZON_DAYS
 
 st.set_page_config(page_title="Travel Disruption Check", page_icon="✈️", layout="centered")
 
@@ -26,7 +30,7 @@ LEVEL_STYLE = {"Low": ("🟢", "green"), "Moderate": ("🟡", "orange"),
                "High": ("🟠", "red"), "Severe": ("🔴", "red")}
 
 st.title("✈️ US travel disruption check")
-st.caption("Enter a US route and date. The tool checks live airport status and weather from "
+st.caption("Pick a US route and date. The tool checks live airport status and weather from "
            "public sources, scores the risk with transparent rules, and suggests what to do.")
 
 # ------------------------------------------------------------------ SIDEBAR
@@ -45,13 +49,57 @@ with st.sidebar:
         st.success("Cache cleared.")
 
 # ------------------------------------------------------------------- INPUTS
+# Dropdowns instead of typing boxes, so users pick from a list.
+#
+# The airport list: one entry per airport we know, sorted by city name, e.g.
+# "New York (JFK) · John F. Kennedy Intl". A dictionary maps each of those
+# labels back to its airport code, because the code is what the core wants.
+AIRPORT_LABELS = {f"{ap.city} ({ap.iata}) · {ap.name}": ap.iata
+                  for ap in sorted(AIRPORTS.values(), key=lambda a: (a.city, a.iata))}
+LABELS = list(AIRPORT_LABELS)
+
+
+def _label_for(code: str) -> int:
+    """Position of an airport in the list, used to pre-select a default."""
+    return next(i for i, lbl in enumerate(LABELS) if AIRPORT_LABELS[lbl] == code)
+
+
+# The date range offered by the calendar. "Today" is the earliest date that
+# is still today anywhere in the US (Honolulu is the last to change day),
+# so no traveller sees their own today greyed out. The last date offered is
+# 30 days ahead, so people can check trips they are planning. Note that
+# weather forecasts only reach about 15 days; for dates beyond that the
+# results page says plainly that there is no forecast yet. Demo mode
+# pretends today is Sat Dec 5 2026, so the calendar follows that.
+MAX_DAYS_AHEAD = 30
+today = DEMO_TODAY if demo else datetime.now(ZoneInfo("Pacific/Honolulu")).date()
+last_day = today + timedelta(days=MAX_DAYS_AHEAD)
+
 # st.form groups the inputs so the check only runs when "Assess" is pressed.
 with st.form("trip"):
     c1, c2 = st.columns(2)
-    origin = c1.text_input("From", "New York", help="City or airport code, e.g. NYC, ORD, Boise")
-    destination = c2.text_input("To", "San Francisco")
-    when = st.text_input("Travel date", "tomorrow", help="e.g. today, tomorrow, Friday, 2026-12-07, 12/7")
+    # st.selectbox = a dropdown. The user can also type a few letters into
+    # it to jump to a match ("chi" finds Chicago). accept_new_options=True
+    # also lets them type a place that is NOT in the list (e.g. "Boise");
+    # the core then finds the nearest airport and says so on the results.
+    origin = c1.selectbox("From", LABELS, index=_label_for("JFK"), accept_new_options=True,
+                          help="Pick an airport, or type a few letters to search. "
+                               "Not listed? Type any US city and press Enter.")
+    destination = c2.selectbox("To", LABELS, index=_label_for("SFO"), accept_new_options=True,
+                               help="Pick an airport, or type any US city and press Enter.")
+    # st.date_input = a pop-up calendar. min_value/max_value grey out dates
+    # we can't assess (the past, and beyond the forecast range).
+    when = st.date_input("Travel date", value=today + timedelta(days=1),
+                         min_value=today, max_value=last_day, format="MM/DD/YYYY",
+                         help=f"Pick a date from today up to {MAX_DAYS_AHEAD} days ahead. Weather "
+                              f"forecasts only reach about {FORECAST_HORIZON_DAYS} days, so later "
+                              "dates get a 'check again closer to the date' answer.")
     submitted = st.form_submit_button("Assess", type="primary", width="stretch")
+
+# A picked label becomes its airport code ("SFO"); typed-in text is passed
+# through unchanged, for the core to look up.
+origin = AIRPORT_LABELS.get(origin, origin)
+destination = AIRPORT_LABELS.get(destination, destination)
 
 if not submitted:
     st.info("Tip: switch on **Demo mode** in the sidebar (top-left arrow on mobile) to see a stormy example.")
@@ -75,18 +123,36 @@ st.subheader(f"{a.origin.iata} → {a.destination.iata} · {a.travel_date:%a %b 
 if demo:
     st.warning("Demo mode: sample data, not live conditions.")
 
+# Is the trip further away than any weather forecast reaches? Then "no
+# signals found" does NOT mean "low risk": it means "nobody knows yet".
+# We say that plainly instead of showing a reassuring green "Low".
+beyond_forecast = a.days_out > FORECAST_HORIZON_DAYS
+recheck_from = a.travel_date - timedelta(days=FORECAST_HORIZON_DAYS)
+
 m1, m2, m3 = st.columns(3)
-m1.metric("Risk", f"{icon} {a.level}")
-m2.metric("Score", f"{a.score}/100")
+if beyond_forecast:
+    m1.metric("Risk", "⚪ Not known yet")
+    m2.metric("Score", "–")
+    st.warning(f"**No weather forecast covers {a.travel_date:%a %b %d} yet.** Forecasts reach about "
+               f"{FORECAST_HORIZON_DAYS} days ahead, so there is nothing to assess this far out. "
+               f"This is not a 'low risk' result. Check again from **{recheck_from:%a %b %d}**.")
+else:
+    m1.metric("Risk", f"{icon} {a.level}")
+    m2.metric("Score", f"{a.score}/100")
 m3.metric("Confidence", a.confidence)
 
-st.markdown(f"**Summary** · _{'AI: ' + a.summary_by if a.summary_by != 'template' else 'template'}_")
-st.write(a.summary)
+if not beyond_forecast:   # the normal summary would wrongly read as "all clear"
+    st.markdown(f"**Summary** · _{'AI: ' + a.summary_by if a.summary_by != 'template' else 'template'}_")
+    st.write(a.summary)
 
 # ------------------------------------------------------------------ ACTIONS
 st.markdown("### What to do")
-for act in a.actions:
-    st.markdown(f"- {act}")
+if beyond_forecast:
+    st.markdown(f"- Nothing to act on yet. Check this route again from {recheck_from:%a %b %d}, "
+                "when the first forecasts for your date appear.")
+else:
+    for act in a.actions:
+        st.markdown(f"- {act}")
 
 # ----------------------------------------------------------------- EVIDENCE
 st.markdown("### Evidence")
