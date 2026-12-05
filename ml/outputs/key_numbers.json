@@ -99,5 +99,52 @@
    "flights": 768239,
    "late rate": "not examined"
   }
- ]
+ ],
+ "baselines": [
+  {
+   "model": "overall rate",
+   "brier": 0.1865,
+   "log_loss": 0.5602,
+   "roc_auc": 0.5,
+   "pr_auc": 0.2476,
+   "mean_predicted": 0.2342,
+   "actual_rate": 0.2476,
+   "route_month_error_pts": 6.9442,
+   "fit_seconds": 0.0
+  },
+  {
+   "model": "route x month rate",
+   "brier": 0.1895,
+   "log_loss": 0.5676,
+   "roc_auc": 0.5437,
+   "pr_auc": 0.2713,
+   "mean_predicted": 0.2613,
+   "actual_rate": 0.2476,
+   "route_month_error_pts": 7.886,
+   "fit_seconds": 0.6
+  },
+  {
+   "model": "logistic regression",
+   "brier": 0.175,
+   "log_loss": 0.5291,
+   "roc_auc": 0.6639,
+   "pr_auc": 0.3774,
+   "mean_predicted": 0.2617,
+   "actual_rate": 0.2476,
+   "route_month_error_pts": 6.2303,
+   "fit_seconds": 8.6
+  },
+  {
+   "model": "gradient boosting",
+   "brier": 0.1741,
+   "log_loss": 0.5255,
+   "roc_auc": 0.6758,
+   "pr_auc": 0.3858,
+   "mean_predicted": 0.2643,
+   "actual_rate": 0.2476,
+   "route_month_error_pts": 6.4905,
+   "fit_seconds": 44.7
+  }
+ ],
+ "baseline_winner": "gradient boosting"
 }

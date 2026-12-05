@@ -546,6 +546,264 @@ obs("split")
 md("## 14. What we learned\n\n" + (SYNTHESIS or PENDING))
 
 md("""
+# Part 2: First models (baselines)
+
+Before any fine-tuning, we train a few simple models with their standard settings and grade them on
+the validation months. This tells us how much a model can learn at all, and gives a yardstick that
+any tuned model must beat. The test months stay locked.
+""")
+
+md("## 15. Training and validation sets")
+code('''
+import time
+
+from sklearn.base import BaseEstimator, ClassifierMixin, TransformerMixin
+from sklearn.compose import ColumnTransformer
+from sklearn.ensemble import HistGradientBoostingClassifier
+from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import average_precision_score, brier_score_loss, log_loss, roc_auc_score
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import OneHotEncoder
+
+FEATURES = ["origin", "dest", "airline", "month", "dow", "hour"]   # all known when a trip is planned
+CATEGORICAL = ("origin", "dest", "airline")                         # names, not quantities
+
+period = df["date"].dt.to_period("M")
+is_val = period.isin(val_months)                   # the 3 newest explored months (section 13)
+train, val = df.loc[~is_val], df.loc[is_val]
+assert train["date"].max() < val["date"].min(), "validation must come strictly after training"
+assert len(train) + len(val) == len(df)
+X_tr, y_tr = train[FEATURES], train["late"].to_numpy()
+X_va, y_va = val[FEATURES], val["late"].to_numpy()
+print(f"Train:      {len(train):,} flights, {train['date'].min():%Y-%m-%d} to {train['date'].max():%Y-%m-%d}, late {y_tr.mean():.2%}")
+print(f"Validation: {len(val):,} flights, {val['date'].min():%Y-%m-%d} to {val['date'].max():%Y-%m-%d}, late {y_va.mean():.2%}")
+print(f"Test:       {NUMBERS['test_flights']:,} flights, locked")
+''')
+obs("split_sets")
+
+md("""
+## 16. Turning names into numbers, learned from training rows only
+
+Models need numbers. `CategoryCoder` below gives each airport and airline a number, and it learns
+that list **only from the training rows** (in `fit`). A name that first appears later, such as a new
+airline, becomes "missing" instead of breaking the model or quietly borrowing information from the
+future. It is written as a scikit-learn *transformer* so it can sit inside a pipeline and be
+re-fitted safely.
+""")
+code('''
+class CategoryCoder(BaseEstimator, TransformerMixin):
+    """Airport/airline names -> numbers, learned in fit() from training rows only. Unknown names -> NaN."""
+
+    def __init__(self, categorical=CATEGORICAL):
+        self.categorical = categorical
+
+    def fit(self, X, y=None):
+        self.vocab_ = {c: sorted(X[c].astype(str).unique()) for c in self.categorical}
+        self.n_features_in_ = X.shape[1]
+        return self
+
+    def transform(self, X):
+        out = X.copy()
+        for c in self.categorical:
+            out[c] = X[c].astype(str).map({name: i for i, name in enumerate(self.vocab_[c])}).astype(float)
+        return out.to_numpy(dtype=float)
+
+    def get_feature_names_out(self, input_features=None):
+        return np.array(FEATURES)
+
+
+coder = CategoryCoder().fit(X_tr)
+coded_va = coder.transform(X_va)
+for i, c in enumerate(CATEGORICAL):
+    seen_later = sorted(set(X_va[c]) - set(coder.vocab_[c]))
+    print(f"{c:8s}: {len(coder.vocab_[c]):3d} names learned from training; "
+          f"validation rows with an unseen name: {int(np.isnan(coded_va[:, i]).sum()):,} {seen_later or ''}")
+dropped = {c: sorted(set(X_tr[c]) - set(X_va[c])) for c in CATEGORICAL}
+print("In training but absent from validation:", {k: v for k, v in dropped.items() if v} or "none")
+''')
+obs("coder")
+
+md("""
+## 17. The baseline models
+
+Four models, from simplest to most flexible, all with the libraries' standard settings (only the
+random seed is fixed):
+
+1. **Overall rate:** every flight gets the training average. It knows nothing, so it is the floor.
+2. **Route x month rate:** the late rate of the same route in the same calendar month during
+   training, falling back to the route's rate and then the overall rate when there are fewer than
+   30 flights. This is what a careful analyst would build in a spreadsheet.
+3. **Logistic regression:** adds up a separate effect for each airport, airline, month, weekday and
+   hour. It can't capture combinations such as "evenings in July".
+4. **Gradient boosting:** many small decision trees, each correcting the last. It can capture
+   combinations.
+""")
+code('''
+class RateTable(BaseEstimator, ClassifierMixin):
+    """Predicts the training late rate of the most specific group with enough flights."""
+
+    def __init__(self, levels=(("origin", "dest", "month"), ("origin", "dest")), min_flights=30):
+        self.levels = levels
+        self.min_flights = min_flights
+
+    def fit(self, X, y):
+        d = X.assign(_late=np.asarray(y))
+        self.overall_ = float(d["_late"].mean())
+        self.tables_ = []
+        for keys in self.levels:
+            g = d.groupby(list(keys))["_late"].agg(["mean", "size"])
+            self.tables_.append((keys, g.loc[g["size"] >= self.min_flights, "mean"]))
+        self.classes_ = np.array([0, 1])
+        return self
+
+    def predict_proba(self, X):
+        p = pd.Series(np.nan, index=X.index)
+        for keys, table in self.tables_:
+            idx = pd.MultiIndex.from_frame(X[list(keys)]) if len(keys) > 1 else X[keys[0]]
+            p = p.fillna(pd.Series(table.reindex(idx).to_numpy(), index=X.index))
+        p = p.fillna(self.overall_).to_numpy()
+        return np.column_stack([1 - p, p])
+
+
+REGISTRY = {
+    "overall rate": lambda: RateTable(levels=()),
+    "route x month rate": lambda: RateTable(),
+    "logistic regression": lambda: make_pipeline(
+        ColumnTransformer([("onehot", OneHotEncoder(handle_unknown="ignore"), FEATURES)]),
+        LogisticRegression()),
+    "gradient boosting": lambda: make_pipeline(
+        CategoryCoder(),
+        HistGradientBoostingClassifier(categorical_features=[f in CATEGORICAL for f in FEATURES], random_state=SEED)),
+}
+REQUIRED = ["overall rate", "route x month rate", "logistic regression", "gradient boosting"]
+assert list(REGISTRY) == REQUIRED
+''')
+
+md("## 18. Grading on the validation months")
+code('''
+def route_month_error(frame, p, min_flights=100):
+    """Average gap (percentage points) between predicted and real late rate per route and month."""
+    t = frame.assign(p=p).groupby(["route", "month"]).agg(actual=("late", "mean"), pred=("p", "mean"), n=("late", "size"))
+    t = t[t["n"] >= min_flights]
+    return float((t["actual"] - t["pred"]).abs().mean() * 100)
+
+
+def grade(name, p, seconds):
+    p = np.clip(p, 1e-6, 1 - 1e-6)
+    return {"model": name, "brier": brier_score_loss(y_va, p), "log_loss": log_loss(y_va, p),
+            "roc_auc": roc_auc_score(y_va, p), "pr_auc": average_precision_score(y_va, p),
+            "mean_predicted": float(p.mean()), "actual_rate": float(y_va.mean()),
+            "route_month_error_pts": route_month_error(val, p), "fit_seconds": round(seconds, 1)}
+
+
+fitted, preds, rows = {}, {}, []
+for name, make in REGISTRY.items():
+    t0 = time.time()
+    model = make().fit(X_tr, y_tr)
+    secs = time.time() - t0
+    fitted[name], preds[name] = model, model.predict_proba(X_va)[:, 1]
+    rows.append(grade(name, preds[name], secs))
+    print(f"{name:22s} fitted in {secs:6.1f}s")
+
+baseline = pd.DataFrame(rows).set_index("model")
+baseline.to_csv(OUT_DIR / "baseline_results.csv")
+frozen = OUT_DIR / "baseline_results_frozen.csv"
+if not frozen.exists():                         # the first real run freezes the table for later checks
+    baseline.to_csv(frozen)
+NUMBERS["baselines"] = baseline.round(4).reset_index().to_dict("records")
+baseline.round(4)
+''')
+obs("baselines")
+code('''
+fig, ax = plt.subplots(figsize=(6, 6))
+ax.plot([0, 0.6], [0, 0.6], ls="--", color="grey", label="perfect calibration")
+calib = {}
+for name in ["route x month rate", "logistic regression", "gradient boosting"]:
+    q = pd.qcut(preds[name], 10, duplicates="drop")
+    c = pd.DataFrame({"pred": preds[name], "late": y_va}).groupby(q, observed=True).mean()
+    calib[name] = c
+    ax.plot(c["pred"], c["late"], marker="o", label=name)
+ax.set_xlabel("predicted chance of being late"); ax.set_ylabel("share actually late")
+ax.set_title("Calibration on the validation months (10 groups)"); ax.legend()
+plt.tight_layout(); plt.show()
+calib["gradient boosting"].rename(columns={"pred": "predicted", "late": "actual"}).map("{:.1%}".format)
+''')
+obs("calibration")
+
+md("""
+## 19. Selection rules, fixed now, before any tuning
+
+These rules decide the final model. They are written down before tuning so that the choice can't
+be bent towards a result we happen to like.
+
+1. **Main score:** the lowest **Brier score on the validation months** wins. Brier rewards
+   percentages that are close to what happened, which matters because the app shows the percentage.
+2. **Must beat both simple baselines:** a model is only eligible if its validation Brier is lower
+   than the better of the overall rate and the route x month rate. (First written as "beat the route
+   x month rate"; changed on 2026-12-05, before any tuning, after the first run showed the route x
+   month rate is the weaker of the two, so it set the bar too low. Decided by Willy.)
+3. **Tie-break:** if a simpler model is within **0.0005** Brier of the best, the simpler one wins
+   (order, simplest first: overall rate, route x month rate, logistic regression, gradient boosting).
+4. **Calibration check:** if the eligible winner's average prediction is more than **2 percentage
+   points** away from the real validation rate, that is flagged; tuning may then try a
+   recency-weighted fit. The rule is still decided by Brier.
+5. **The test months are used once,** on the single model these rules pick, after tuning.
+
+The cell below applies the rules to the baselines, as a check that they behave sensibly.
+""")
+code('''
+TIE = 0.0005
+ORDER = REQUIRED                                   # simplest first
+
+
+SIMPLE = ["overall rate", "route x month rate"]
+
+
+def select(table):
+    bar = table.loc[SIMPLE, "brier"].min()          # the better of the two simple baselines
+    eligible = table[table["brier"] < bar]
+    if eligible.empty:                               # nothing beats them: keep the better simple one
+        return eligible, table.loc[SIMPLE, "brier"].idxmin()
+    best = eligible["brier"].min()
+    close = [m for m in ORDER if m in eligible.index and eligible.loc[m, "brier"] <= best + TIE]
+    return eligible, close[0]
+
+
+eligible, winner = select(baseline)
+bar = baseline.loc[SIMPLE, "brier"].min()
+print(f"Bar to beat: Brier {bar:.5f} ({baseline.loc[SIMPLE, 'brier'].idxmin()})")
+for m in baseline.index:
+    status = "eligible" if m in eligible.index else "not eligible (does not beat the bar)"
+    print(f"{m:22s} Brier {baseline.loc[m, 'brier']:.5f}  {status}")
+gap = (baseline.loc[winner, "mean_predicted"] - baseline.loc[winner, "actual_rate"]) * 100
+print(f"\\nPicked by the rules today: {winner}  (average prediction {gap:+.1f} pts vs actual"
+      f"{'; FLAGGED' if abs(gap) > 2 else ''})")
+NUMBERS["baseline_winner"] = winner
+''')
+obs("rules_check")
+
+md("""
+## 20. Tuning plan (not run yet)
+
+Only gradient boosting is tuned; the other models stay as references. Each candidate is trained on
+the training months and scored on the validation months with the rules above.
+
+| Setting | What it controls | Values to try |
+|---|---|---|
+| `learning_rate` | size of each correction step | 0.03 to 0.3 |
+| `max_leaf_nodes` | how detailed each tree can be | 15 to 255 |
+| `min_samples_leaf` | smallest group a tree may single out | 20 to 2,000 |
+| `l2_regularization` | how strongly over-confident trees are held back | 0 to 10 |
+| `max_iter` | how many trees, with early stopping | up to 1,000 |
+| recency weight | whether newer months count more in training | off, or a half-life of 6 or 12 months |
+
+**Search:** 20 random combinations, each trained on a random 1.5 million of the training flights to
+fit the time budget; the best is then re-trained on all training flights. **Final step:** re-train
+the chosen model on training + validation months and grade it **once** on the locked test months,
+with 95% confidence ranges, alongside the untuned version and the route x month rate for context.
+""")
+
+md("""
 ## Glossary
 
 - **Late rate:** the share of flights that were late (arrived 15+ min late, cancelled or diverted).
@@ -560,10 +818,22 @@ md("""
 - **Leakage:** giving a model information it would not have when it is really used.
 - **Route-month:** one route in one calendar month, e.g. JFK-SFO in December.
 - **Percentage points (pts):** the difference between two percentages, e.g. 25% vs 20% is 5 pts.
+- **Baseline:** a simple model used as a yardstick; anything more complex has to beat it.
+- **Brier score:** the average squared gap between the predicted chance and what happened (1 or 0).
+  Lower is better; always predicting the overall rate scores about rate x (1 - rate).
+- **Log loss:** like Brier, but punishes confident mistakes much harder. Lower is better.
+- **ROC AUC:** pick one late and one on-time flight at random: how often does the model give the late
+  one the higher chance? 0.5 = coin toss, 1 = perfect.
+- **PR AUC (precision-recall):** how well the model finds late flights without false alarms. A
+  model with no skill scores about the late rate (here about 0.24), not 0.5.
+- **Calibration:** whether "30%" really means about 30% of such flights are late.
+- **Logistic regression:** a model that adds up one effect per feature value.
+- **Gradient boosting:** many small decision trees, each one correcting the errors of the ones before.
+- **One-hot encoding:** turning a name column into yes/no columns, one per name.
 """)
 code('''
-(OUT_DIR / "eda_numbers.json").write_text(json.dumps(NUMBERS, indent=1, default=str))
-print(f"Saved {len(NUMBERS)} key figures to {OUT_DIR / 'eda_numbers.json'}")
+(OUT_DIR / "key_numbers.json").write_text(json.dumps(NUMBERS, indent=1, default=str))
+print(f"Saved {len(NUMBERS)} key figures to {OUT_DIR / 'key_numbers.json'}")
 ''')
 
 

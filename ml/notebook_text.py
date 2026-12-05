@@ -6,8 +6,8 @@ written AFTER its result has been seen in a real run. Until then the entry
 is missing and the notebook shows "Observation pending".
 
 OBS keys match the obs("...") calls in build_notebook.py. Numbers quoted
-here were read from the executed notebook of GitHub Actions run
-47525068898 (2026-12-05).
+here were read from the executed notebooks of GitHub Actions runs
+47525068898 and later (exploration) and 47531795111 (baselines), 2026-12-05.
 """
 
 SUMMARY = """
@@ -40,6 +40,12 @@ usually worse"), but its percentage for a specific future month will often be se
 It should be presented as a typical pattern, not a forecast. The app's "normal" late rate, below
 which history adds no risk points, was planned at 20%; it is now set to the training months'
 average (23.4%), computed from the data each time the model is trained.
+
+**First models.** On the 3 validation months (April to June 2026), gradient boosting scored best
+(Brier 0.1741, ROC AUC 0.676), just ahead of logistic regression (0.1750, 0.664). Both beat simply
+predicting the average (0.1865). The spreadsheet-style route x month rate did *worse* than the
+average (0.1895), because last year's same-month rates don't carry over well. The models predict
+slightly too high on average (by about 1.5 points) and over-state the riskiest flights.
 """
 SYNTHESIS = """
 ### About the data
@@ -224,6 +230,37 @@ OBS: dict[str, str] = {
         "\"normal\". With it, 58.4% of route-months earn 0 points from history (up from 40.4%), "
         "34.5% earn a few points and 7.1% reach Moderate on history alone (down from 12.9%). "
         "History now adds points only where a route is clearly worse than usual for that month."
+    ),
+    "split_sets": (
+        "Training: 4,517,674 flights (October 2024 to March 2026, 23.42% late). Validation: 772,353 "
+        "flights (April to June 2026, 24.76% late). The checks confirm validation starts after "
+        "training ends and that no flight is in both. The test months stay locked."
+    ),
+    "coder": (
+        "Every airport and airline in the validation months was already seen in training, so nothing "
+        "becomes \"unknown\" here. Two airlines seen in training, Endeavor (9E) and Hawaiian (HA), "
+        "no longer appear in validation. The coder only learned names from training rows, so a "
+        "genuinely new airline later would be handled, not crash the model."
+    ),
+    "baselines": (
+        "**Gradient boosting is best on every main score:** Brier 0.1741, log loss 0.526, ROC AUC "
+        "0.676, PR AUC 0.386. Logistic regression is close behind (Brier 0.1750, ROC AUC 0.664) and "
+        "five times faster to train (9 vs 44 seconds). Both clearly beat the overall rate "
+        "(Brier 0.1865; a PR AUC of 0.248 is the no-skill level). **The surprise is the route x "
+        "month rate: it is worse than the plain overall rate** (Brier 0.1895, and the largest "
+        "route-month error, 7.9 points). It copies last year's same-month rates, which section 10 "
+        "showed carry over poorly. Two more points: every model except the overall rate predicts "
+        "too high on average (about 26% against a real 24.8%), and on the route-month error the "
+        "logistic regression (6.2 points) edges out gradient boosting (6.5). The ROC AUC of about "
+        "0.68 sits at the low end of what the exploration expected."
+    ),
+    "calibration": (
+        "Both models are well calibrated for most flights: from about 15% to 35%, predicted and "
+        "actual rates agree within about 1 point. They overstate the riskiest tenth of flights "
+        "(gradient boosting: predicted 53%, actual 45%) and slightly overstate the safest (9.5% "
+        "predicted, 7.9% actual). The route x month curve is the most scattered. The app shows "
+        "route averages, which sit mostly in the well-calibrated middle range, but the high end "
+        "is worth fixing in tuning."
     ),
     "split": (
         "Training covers 18 months (October 2024 to March 2026, 4.52 million flights, 23.4% late) "

@@ -40,7 +40,12 @@ the average predicted chance and the real late rate. The app reports route-level
 is the number closest to what users see.
 
 **Reference models.** At minimum: the overall late rate, and the route-and-month late rate (what a
-spreadsheet would give). Any model has to beat the route-and-month rate on Brier to be used.
+spreadsheet would give). Any model has to beat the better of the two on validation Brier to be used.
+
+**Selection rules (frozen 2026-12-05, before tuning; full text in the notebook, section 19).**
+Lowest validation Brier wins; it must beat the better simple baseline; a simpler model within
+0.0005 Brier wins the tie; an average prediction more than 2 points off the real rate is flagged;
+the test months are used once.
 
 **Decision layer.** Points = 0 at or below a "normal" late rate, +12 for every 10 percentage points
 above it, capped at 30, so history alone can reach Moderate but never High. "Normal" is the average
@@ -85,6 +90,7 @@ format). Nothing to fetch.
 | 2026-12-05 | Ask before every push to GitHub. | Willy |
 | 2026-12-05 | Label = arrived 15+ min late, cancelled or diverted. Features = route, airline, month, weekday, hour. | Proposed by Claude, approved with the plan |
 | 2026-12-05 | Master copy = the GitHub branch, run by GitHub Actions (`ml-run.yml`), because the sandbox can't reach BTS and Willy works from a phone. | Willy |
+| 2026-12-05 | Rule 2: a model must beat the better of the two simple baselines (was: the route x month rate, which turned out weaker than the overall rate). Changed before tuning. | Willy |
 | 2026-12-05 | "Normal" late rate for the points rule = training-months average, re-computed each training run (was a fixed 20%). | Willy |
 | 2026-12-05 | Report PR AUC alongside ROC AUC; neither picks the model. | Willy asked, Claude proposed |
 | 2026-12-05 | Brier on a time-block validation set picks the model; test months used once. | Proposed by Claude in Phase 0, awaiting review |
