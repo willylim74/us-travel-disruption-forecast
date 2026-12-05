@@ -15,6 +15,8 @@ THE RECIPE
    them would count it twice.
 2. Add a small bonus (+5 each, max +15) when OTHER independent kinds of
    evidence agree that something is wrong. Agreement = more believable.
+   History (the "how often is this route usually late" model) never counts
+   as agreeing: a usually-late route doesn't make today's storm more likely.
 3. The trip score is the worse end, plus a quarter of the other end (bad
    weather at both ends is worse than at one), capped at 100.
 4. Turn the number into a word: Low / Moderate / High / Severe.
@@ -26,6 +28,7 @@ from .models import EndpointScore, Signal, SourceResult
 CORROBORATION_MIN_POINTS = 15   # a signal must be at least this strong to count as "agreeing"
 CORROBORATION_BONUS = 5
 CORROBORATION_CAP = 15
+NEVER_CORROBORATES = {"historical"}   # a typical pattern, not evidence about this particular day
 OTHER_END_WEIGHT = 0.25
 
 # Score -> level. Read as: "below 15 is Low, below 35 is Moderate, ..."
@@ -40,7 +43,8 @@ def endpoint_score(airport: str, signals: list[Signal]) -> EndpointScore:
     # Step 2: count other *kinds* of evidence that agree (ops, alert, forecast).
     # We count categories, not sources, so two forecasts don't double up.
     agreeing = {s.category for s in mine
-                if s.points >= CORROBORATION_MIN_POINTS and s.category != top.category}
+                if s.points >= CORROBORATION_MIN_POINTS and s.category != top.category
+                and s.category not in NEVER_CORROBORATES}
     bonus = min(CORROBORATION_CAP, CORROBORATION_BONUS * len(agreeing))
     return EndpointScore(airport, min(100, top.points + bonus), top, len(agreeing))
 
@@ -79,6 +83,8 @@ def confidence_for(days_out: int, sources: list[SourceResult]) -> tuple[str, lis
     else:
         level = "Very low"
         reasons.append(f"Trip is {days_out} days out: beyond every forecast. Re-check once the date is within about 15 days.")
+        if any(s.category == "historical" for r in sources for s in r.signals):
+            reasons.append("Only the typical pattern from past flights applies; it can't see this year's weather.")
 
     failed = sorted({f"{s.source} ({s.airport})" for s in sources if not s.ok})
     if failed:

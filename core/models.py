@@ -52,6 +52,8 @@ class Signal:
                            #   "airport_ops"      = the airport/air traffic system itself
                            #   "weather_alert"    = an official warning from the weather service
                            #   "weather_forecast" = a forecast we read and judged ourselves
+                           #   "historical"       = what usually happens on this route (stretch goal,
+                           #                        see sources/history.py); never "agrees" with others
     title: str             # short label for the screen, e.g. "Ground stop in effect"
     detail: str            # the facts behind the label, in plain words
     severity: str          # a word version of points: info / minor / moderate / major / severe

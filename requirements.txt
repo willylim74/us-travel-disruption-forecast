@@ -2,5 +2,8 @@ streamlit>=1.45
 requests>=2.31
 # Optional: only needed for the AI-written summary (set ANTHROPIC_API_KEY).
 anthropic>=0.70
+# Loads the trained delay model (the "typical pattern" source). Pinned exactly,
+# because a saved model only loads in the scikit-learn version that made it.
+scikit-learn==1.9.1
 # Development / tests
 pytest>=8

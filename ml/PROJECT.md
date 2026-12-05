@@ -94,3 +94,5 @@ format). Nothing to fetch.
 | 2026-12-05 | "Normal" late rate for the points rule = training-months average, re-computed each training run (was a fixed 20%). | Willy |
 | 2026-12-05 | Report PR AUC alongside ROC AUC; neither picks the model. | Willy asked, Claude proposed |
 | 2026-12-05 | Brier on a time-block validation set picks the model; test months used once. | Proposed by Claude in Phase 0, awaiting review |
+| 2026-12-05 | Phase 2: history is a prior. It earns points only beyond the ~15-day forecast range (low confidence); inside it, it is background with 0 points; it never counts toward the agreement bonus. | Willy asked, Claude proposed, Willy approved |
+| 2026-12-05 | Notebook section 25 splits the saved pipeline into trees + vocabulary so the app loads it with scikit-learn alone; a test checks the app reproduces 200 reference predictions. | Claude, part of Phase 2 |

@@ -21,6 +21,7 @@ from core import assess_trip
 from core.airports import AIRPORTS
 from core.demo import DEMO_TODAY, demo_mode
 from core.http import clear_cache
+from core.sources import history
 from core.sources.openmeteo import FORECAST_HORIZON_DAYS
 
 st.set_page_config(page_title="Travel Disruption Check", page_icon="✈️", layout="centered")
@@ -44,6 +45,14 @@ with st.sidebar:
                         help="Needs ANTHROPIC_API_KEY. The AI only words the summary; it never sets the score.")
     if not llm_available:
         st.caption("No ANTHROPIC_API_KEY set: summaries use a fixed template.")
+    # Stretch goal: a model trained on two years of past flights (ml/delay_model.ipynb).
+    have_model = (history.MODEL_DIR / "delay_model_trees.joblib").exists()
+    use_history = st.toggle("Typical pattern from past flights (ML)", value=have_model, disabled=not have_model,
+                            help="How often this route is usually late in this month and on this weekday, "
+                                 "from a model trained on US flight records. It only adds points for dates "
+                                 "beyond the weather forecasts; closer in it is shown as background.")
+    if not have_model:
+        st.caption("No trained model in ml/model/, so this is off.")
     if st.button("Clear cached data"):
         clear_cache()
         st.success("Cache cleared.")
@@ -111,7 +120,8 @@ try:
         # In demo mode, swap the internet for saved sample data.
         with demo_mode() if demo else nullcontext():
             a = assess_trip(origin, destination, when,
-                            today=DEMO_TODAY if demo else None, use_llm=use_llm)
+                            today=DEMO_TODAY if demo else None, use_llm=use_llm,
+                            use_history=use_history)
 except ValueError as exc:        # bad input, e.g. an unknown city or a past date
     st.error(str(exc))
     st.stop()
@@ -128,9 +138,20 @@ if demo:
 # We say that plainly instead of showing a reassuring green "Low".
 beyond_forecast = a.days_out > FORECAST_HORIZON_DAYS
 recheck_from = a.travel_date - timedelta(days=FORECAST_HORIZON_DAYS)
+# ...unless the history model has a typical pattern for this route: then
+# that pattern IS the answer for now, clearly labelled as such.
+pattern = next((s for s in a.signals if s.category == "historical"), None)
+typical_only = beyond_forecast and pattern is not None
 
 m1, m2, m3 = st.columns(3)
-if beyond_forecast:
+if typical_only:
+    m1.metric("Risk (typical pattern)", f"{icon} {a.level}")
+    m2.metric("Score", f"{a.score}/100")
+    st.info(f"**No weather forecast covers {a.travel_date:%a %b %d} yet**, so this is the *typical pattern* "
+            f"for this route from past flights: {pattern.title.replace(' (typical pattern)', '').replace('Usually', 'usually', 1)}. "
+            f"It can't see this year's weather and can be several points too low in a bad season. "
+            f"Check again from **{recheck_from:%a %b %d}**, when forecasts take over.")
+elif beyond_forecast:
     m1.metric("Risk", "⚪ Not known yet")
     m2.metric("Score", "–")
     st.warning(f"**No weather forecast covers {a.travel_date:%a %b %d} yet.** Forecasts reach about "
@@ -147,9 +168,16 @@ if not beyond_forecast:   # the normal summary would wrongly read as "all clear"
 
 # ------------------------------------------------------------------ ACTIONS
 st.markdown("### What to do")
+# Far out, the generic "re-run 2-3 days before travel" line repeats the re-check advice below.
+scoring_noise = {"This is a long-range outlook: re-run the check 2-3 days before travel before changing bookings."}
 if beyond_forecast:
-    st.markdown(f"- Nothing to act on yet. Check this route again from {recheck_from:%a %b %d}, "
-                "when the first forecasts for your date appear.")
+    if typical_only:
+        for act in a.actions:
+            if act not in scoring_noise:
+                st.markdown(f"- {act}")
+    else:
+        st.markdown("- Nothing to act on yet.")
+    st.markdown(f"- Check this route again from {recheck_from:%a %b %d}, when the first forecasts for your date appear.")
 else:
     for act in a.actions:
         st.markdown(f"- {act}")
@@ -177,7 +205,9 @@ with st.expander("How the score was calculated"):
         "- Each airport's score = its **worst** signal, +5 for each other *type* of evidence that agrees (max +15).\n"
         "- Trip score = worse airport + 25% of the other airport, capped at 100.\n"
         "- Levels: Low < 15 ≤ Moderate < 35 ≤ High < 60 ≤ Severe.\n"
-        "- Confidence depends on how far out the trip is and whether every source answered.")
+        "- Confidence depends on how far out the trip is and whether every source answered.\n"
+        "- The typical pattern from past flights only scores beyond the ~15-day forecasts: 0 points at "
+        "the usual late rate, +12 per 10 points above it, at most 30. It never counts as \"agreeing\".")
     for r in a.confidence_reasons:
         st.markdown(f"- {r}")
 
