@@ -71,7 +71,8 @@ card:
      `GEMINI_API_KEY = "your-key"`. Git is set to ignore that file, so the key is never uploaded.
 
 The free tier has a daily limit on requests (Google shows yours in AI Studio), which a few test
-trips won't come close to. If the limit is ever hit, the app falls back to the template summary
+trips won't come close to. If a model is busy, too slow or over its limit, the app tries the
+next model on the list; if none answers within about 45 seconds, it uses the template summary
 and says why in small print under it. Note that on the free tier Google may use what you send to
 improve its products; here that is only the finished risk result, no personal data.
 
