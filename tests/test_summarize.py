@@ -35,7 +35,9 @@ class FakeClient:
 
     def _generate(self, model, contents, config):
         FakeClient.calls.append({"model": model, "contents": contents,
-                                 "system": config.system_instruction})
+                                 "system": config.system_instruction,
+                                 "thinking": config.thinking_config,
+                                 "max_tokens": config.max_output_tokens})
         if FakeClient.error:
             raise FakeClient.error
         return SimpleNamespace(text=FakeClient.reply)
@@ -44,6 +46,7 @@ class FakeClient:
 @pytest.fixture(autouse=True)
 def fake_gemini(monkeypatch):
     FakeClient.reply, FakeClient.error, FakeClient.calls = CANNED, None, []
+    summ._cache.clear()   # each test starts with no remembered summaries
     monkeypatch.setattr(genai, "Client", FakeClient)
     monkeypatch.delenv("SUMMARY_MODEL", raising=False)
 
@@ -162,7 +165,10 @@ def test_bad_key_stops_at_once(monkeypatch, assessment):
     FakeClient.error = BadKey("API key not valid")
     text, by, note = summ.summarize(assessment)
     assert by == "template" and "rejected the API key" in note
-    assert len([c for c in FakeClient.calls if "model" in c]) == 1   # no point trying other models
+    # One retry of the same model without the thinking setting, then stop:
+    # no point trying other models with a bad key.
+    tried = [c["model"] for c in FakeClient.calls if "model" in c]
+    assert tried == [summ.FALLBACK_MODELS[0]] * 2
 
 
 @pytest.mark.parametrize("setting, expected_ms", [(None, 60_000), ("90", 90_000), ("abc", 60_000), ("2", 10_000)])
@@ -185,3 +191,41 @@ def test_timeout_setting(monkeypatch, assessment, setting, expected_ms):
         monkeypatch.setenv("SUMMARY_TIMEOUT_S", setting)
     summ.summarize(assessment)
     assert seen["timeout"] == expected_ms
+
+
+def test_fast_settings_are_sent(monkeypatch, assessment):
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    summ.summarize(assessment)
+    call = FakeClient.calls[-1]
+    assert call["model"] == "gemini-3.1-flash-lite"               # the quickest model first
+    assert call["thinking"].thinking_level.value == "MINIMAL"      # skip the slow thinking step
+    assert call["max_tokens"] == summ.MAX_SUMMARY_TOKENS          # short reply
+
+
+def test_thinking_setting_per_model_family():
+    from google.genai import types
+    assert summ._thinking(types, "gemini-2.5-flash").thinking_budget == 0
+    assert summ._thinking(types, "some-other-model") is None
+
+
+def test_thinking_setting_refused_retries_without_it(monkeypatch, assessment):
+    class BadRequest(Exception):
+        code, status = 400, "INVALID_ARGUMENT"
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    real = FakeClient._generate
+
+    def generate(self, model, contents, config):
+        if config.thinking_config is not None:
+            raise BadRequest("thinking_level is not supported for this model")
+        return real(self, model, contents, config)
+
+    monkeypatch.setattr(FakeClient, "_generate", generate)
+    assert summ.summarize(assessment) == (CANNED, summ.FALLBACK_MODELS[0], "")
+
+
+def test_same_result_reuses_the_summary(monkeypatch, assessment):
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    first = summ.summarize(assessment)
+    asked = len([c for c in FakeClient.calls if "model" in c])
+    assert summ.summarize(assessment) == first                      # same answer...
+    assert len([c for c in FakeClient.calls if "model" in c]) == asked   # ...without asking Gemini again
