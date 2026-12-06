@@ -70,6 +70,11 @@ card:
    - to keep it: create a file `.streamlit/secrets.toml` containing the line
      `GEMINI_API_KEY = "your-key"`. Git is set to ignore that file, so the key is never uploaded.
 
+**Speed.** The AI never holds up the answer: the page shows the risk, actions and evidence at once
+with the template summary, then swaps in the AI summary when it arrives. The app also asks for the
+quickest model first, tells it to skip most of its "thinking" step, keeps the reply short, and
+reuses a summary for 30 minutes when the same result comes up again.
+
 The free tier has a daily limit on requests (Google shows yours in AI Studio), which a few test
 trips won't come close to. If a model is busy, too slow or over its limit, the app tries the
 next model on the list. Each model gets up to 60 seconds (set `SUMMARY_TIMEOUT_S`, in seconds, the
@@ -77,7 +82,7 @@ same way as the key to change it); after two such waits with no answer, it uses 
 and says why in small print under it. Note that on the free tier Google may use what you send to
 improve its products; here that is only the finished risk result, no personal data.
 
-Which model: the app tries `gemini-3.5-flash`, then `gemini-3.1-flash-lite`, then `gemini-2.5-flash`
+Which model: the app tries `gemini-3.1-flash-lite` (the quickest), then `gemini-3.5-flash`, then `gemini-2.5-flash`
 (all free), moving on whenever Google says a name doesn't exist, since Google renames models now
 and then. To pick one yourself, set `SUMMARY_MODEL` the same way as the key (for example the line
 `SUMMARY_MODEL = "gemini-3.5-flash"` in `.streamlit/secrets.toml`). To see the names your key can

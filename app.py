@@ -23,6 +23,7 @@ from core.demo import DEMO_TODAY, demo_mode
 from core.http import clear_cache
 from core.sources import history
 from core.sources.openmeteo import FORECAST_HORIZON_DAYS
+from core.summarize import summarize
 
 st.set_page_config(page_title="Travel Disruption Check", page_icon="✈️", layout="centered")
 
@@ -144,7 +145,8 @@ try:
         # In demo mode, swap the internet for saved sample data.
         with demo_mode() if demo else nullcontext():
             a = assess_trip(origin, destination, when,
-                            today=DEMO_TODAY if demo else None, use_llm=use_llm,
+                            today=DEMO_TODAY if demo else None,
+                            use_llm=False,   # the AI summary comes later, see the end of this file
                             use_history=use_history)
 except ValueError as exc:        # bad input, e.g. an unknown city or a past date
     st.error(str(exc))
@@ -199,11 +201,27 @@ else:
                    "so the real risk may be higher than shown.")
 m3.metric("Confidence", a.confidence)
 
+
+
+def show_summary(text: str, by: str, note: str = "", waiting: bool = False) -> None:
+    st.markdown(f"**Summary** · _{'AI: ' + by if by != 'template' else 'template'}_")
+    st.write(text)
+    if waiting:
+        st.caption("Writing the AI summary... The result above and below is already complete.")
+    elif note:   # AI was switched on but couldn't be used: say why, in small print
+        st.caption(f"AI summary not used: {note}")
+
+
+# SPEED: the AI can take several seconds to answer, but the risk, score,
+# actions and evidence don't depend on it. So we draw the whole page now
+# with the instant template summary, and keep an empty "slot" (st.empty)
+# here. At the very end of this file we ask Gemini and, when it answers,
+# swap its summary into this slot. The reader never waits for the AI.
+summary_slot = st.empty()
+want_ai = use_llm and not beyond_forecast
 if not beyond_forecast:   # the normal summary would wrongly read as "all clear"
-    st.markdown(f"**Summary** · _{'AI: ' + a.summary_by if a.summary_by != 'template' else 'template'}_")
-    st.write(a.summary)
-    if a.summary_note:   # AI was switched on but couldn't be used: say why, in small print
-        st.caption(f"AI summary not used: {a.summary_note}")
+    with summary_slot.container():
+        show_summary(a.summary, a.summary_by, waiting=want_ai)
 
 # ------------------------------------------------------------------ ACTIONS
 st.markdown("### What to do")
@@ -264,3 +282,11 @@ if a.resolution_notes:
     for n in a.resolution_notes:
         st.markdown(f"- {n}")
 st.caption(f"Generated {a.generated_at:%Y-%m-%d %H:%M UTC}. Decision support only: always confirm with the airline.")
+
+# ------------------------------------------------------------- AI SUMMARY
+# Everything above is already on screen. Now (optionally) ask Gemini for the
+# summary and swap it into the slot we kept near the top.
+if want_ai:
+    text, by, note = summarize(a, use_llm=True)
+    with summary_slot.container():
+        show_summary(text, by, note)

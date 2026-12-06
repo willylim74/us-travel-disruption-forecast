@@ -33,7 +33,11 @@ from .models import Assessment
 # which the library uses, answers 404 for it.)
 # To choose a model yourself, set SUMMARY_MODEL, e.g. SUMMARY_MODEL=gemini-3.5-flash;
 # it is then tried first.
-FALLBACK_MODELS = ["gemini-3.5-flash", "gemini-3.1-flash-lite", "gemini-2.5-flash"]
+# SPEED: "Flash-Lite" goes first because it is the quickest, and a 3-sentence
+# summary of facts we hand it doesn't need a bigger model.
+FALLBACK_MODELS = ["gemini-3.1-flash-lite", "gemini-3.5-flash", "gemini-2.5-flash"]
+MAX_SUMMARY_TOKENS = 400   # a "token" is roughly 3/4 of a word: plenty for 2-4 sentences
+CACHE_SECONDS = 30 * 60    # reuse a summary for the same result for 30 minutes
 DEFAULT_MODEL = FALLBACK_MODELS[0]
 
 
@@ -113,6 +117,16 @@ def summarize(a: Assessment, use_llm: bool = True) -> tuple[str, str, str]:
     # DEADLINE_EXCEEDED". That is what happened with our first 30-second
     # limit. The timeout setting is in milliseconds, hence the * 1000.
     per_try_s = _timeout_s()
+
+    # SPEED: the same result (same route, date, evidence and level) asked
+    # again within 30 minutes gets the summary we already have, instantly.
+    # The key is the exact text we would send, so any change in the
+    # evidence means a fresh summary.
+    evidence = _evidence_for_llm(a)
+    cache_key = (evidence, tuple(models))
+    hit = _cache.get(cache_key)
+    if hit and time.monotonic() - hit[0] < CACHE_SECONDS:
+        return hit[1], hit[2], ""
     client = genai.Client(api_key=api_key, http_options=types.HttpOptions(timeout=int(per_try_s * 1000)))
     started = time.monotonic()
     not_found, problems = [], []   # models Google didn't know; other models that failed, and why
@@ -122,14 +136,7 @@ def summarize(a: Assessment, use_llm: bool = True) -> tuple[str, str, str]:
         if problems and time.monotonic() - started > 2 * per_try_s:
             break   # we've already waited long enough: use the template
         try:
-            resp = client.models.generate_content(
-                model=model,
-                contents=_evidence_for_llm(a),          # the finished assessment, as JSON
-                config=types.GenerateContentConfig(
-                    system_instruction=SYSTEM_PROMPT,   # the house rules for the writer
-                    temperature=0.3,                    # low = plain, consistent wording
-                ),
-            )
+            resp = _ask(client, types, model, evidence)
         except Exception as e:
             kind = _classify(e)
             if kind == "unknown_model":   # renamed or retired: try the next name
@@ -145,12 +152,51 @@ def summarize(a: Assessment, use_llm: bool = True) -> tuple[str, str, str]:
         text = (resp.text or "").strip()
         if not text:
             return fallback, "template", f"Gemini ({model}) sent back no text, so the template was used."
+        _cache[cache_key] = (time.monotonic(), text, model)   # remember it for next time
         return text, model, ""
     if problems:
         tried = "; ".join(f"{m}: {why}" for m, why in problems)
         return fallback, "template", f"Gemini didn't answer in time, so the template was used ({tried})."
     return fallback, "template", ("Google didn't recognise any of these model names: " + ", ".join(not_found)
                                   + ". Set SUMMARY_MODEL to a current one (see README).")
+
+
+_cache: dict[tuple, tuple[float, str, str]] = {}   # (evidence, models) -> (when, text, model)
+
+
+def _thinking(types, model: str):
+    """SPEED: ask the model to skip most of its "thinking" step.
+
+    Newer Gemini models think before answering, which is useful for hard
+    problems and only slow for a short summary. Gemini 3 models take a
+    thinking *level*; Gemini 2.5 models take a thinking *budget* in tokens,
+    where 0 means "don't think". Other names get no setting at all.
+    """
+    if model.startswith("gemini-3"):
+        return types.ThinkingConfig(thinking_level="MINIMAL")
+    if model.startswith("gemini-2.5"):
+        return types.ThinkingConfig(thinking_budget=0)
+    return None
+
+
+def _ask(client, types, model: str, evidence: str):
+    """One request to one model: our house rules, the evidence, short and quick."""
+    def config(thinking):
+        return types.GenerateContentConfig(
+            system_instruction=SYSTEM_PROMPT,     # the house rules for the writer
+            temperature=0.3,                      # low = plain, consistent wording
+            max_output_tokens=MAX_SUMMARY_TOKENS,  # keep it short (also faster)
+            thinking_config=thinking,
+        )
+    thinking = _thinking(types, model)
+    try:
+        return client.models.generate_content(model=model, contents=evidence, config=config(thinking))
+    except Exception as e:
+        # Error 400 = "bad request". If a model doesn't accept our thinking
+        # setting, ask once more without it rather than give up.
+        if thinking is not None and getattr(e, "code", None) == 400:
+            return client.models.generate_content(model=model, contents=evidence, config=config(None))
+        raise
 
 
 # ------------------------------------------------------------ ERROR SORTING
