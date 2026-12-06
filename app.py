@@ -55,8 +55,9 @@ with st.sidebar:
     # secrets file (.streamlit/secrets.toml, which git ignores so the key is
     # never committed). If it's only in the secrets file, copy it into the
     # environment so core/summarize.py finds it the same way either way.
-    # SUMMARY_MODEL (which Gemini model to use) can be set the same two ways.
-    for name in ("GEMINI_API_KEY", "SUMMARY_MODEL"):
+    # SUMMARY_MODEL (which Gemini model to use) and SUMMARY_TIMEOUT_S (how many
+    # seconds to wait for it) can be set the same two ways.
+    for name in ("GEMINI_API_KEY", "SUMMARY_MODEL", "SUMMARY_TIMEOUT_S"):
         if not os.getenv(name):
             try:
                 if name in st.secrets:
