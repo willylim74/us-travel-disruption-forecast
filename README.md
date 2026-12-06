@@ -19,7 +19,7 @@ The information comes from four free public services that need no account or pas
 the FAA's live airport status, National Weather Service (NWS) alerts, the NWS forecast, and
 Open-Meteo. Each is described under [Sources](#sources).
 
-**Plus a Machine-Learning (for >15 days):** for trips too far away for any weather forecast (beyond about
+**Plus a machine-learning extra (for trips more than 15 days away):** for trips too far away for any weather forecast (beyond about
 15 days), a model trained on two years of real US flight records gives the route's *typical
 pattern*, such as "usually 37% late on January Sundays", clearly labelled as a starting guess and
 not a forecast. See [Stretch goal](#stretch-goal-typical-pattern-from-past-flights).
@@ -430,7 +430,7 @@ The app never contacts BTS. It only reads the saved model in `ml/model/`. The co
   replace the page without touching it (see [Before production](#before-production)).
 - **A list of 37 airports, not every airport.** Enough for the big routes in a prototype; typed-in
   cities still work by finding the nearest listed airport, and the page says when it did that.
-- **Time and scope.** The core tool took about 1 hour. The ML stretch goal took another 3 hours. Final review of all code and UAT took another 2 hours. I decided to pursue the ML stretch goal because the sources are only able to forecast up to 15 days. Beyond 15 days and up to 30 days, I want to be able to give an indication to the Ops team for planning, based on HISTORICAL US flight data. The app is designed to work even with the ML part switched off."
+- **Time and scope.** The core tool took about 1 hour. The ML stretch goal took another 3 hours. Final review of all code and UAT took another 2 hours. I decided to pursue the ML stretch goal because the sources are only able to forecast up to 15 days. Beyond 15 days and up to 30 days, I want to be able to give an indication to the Ops team for planning, based on HISTORICAL US flight data. The app is designed to work even with the ML part switched off.
 
 ## Assumptions
 
@@ -448,7 +448,7 @@ The app never contacts BTS. It only reads the saved model in `ml/model/`. The co
 
 ## Where AI is used
 
-**In this protype app**
+**In this prototype app**
 
 1. `core/summarize.py` (Optional, Google Gemini, free tier).
    The score, level, confidence and actions are all worked out by the fixed rules first. An LLM model (Gemini) is then given that finished result and told not to change the level and to use only the evidence it was given; it only writes the wording of the summary. If anything goes wrong (no key, no internet, free-tier limit reached), the app uses the template summary instead.
@@ -462,7 +462,7 @@ The app was built with Claude Code (Anthropic's coding agent) from my design dec
 - **Airport dropdowns and a 30-day calendar**. The first version asked the user to type the route and date as free text. That made typos easy and left it unclear which places the app supported. I decided to switch to airport dropdowns for From and To, while still allowing a typed city, and a calendar limited to 30 days ahead. Claude Code built it. Reviewing it later, I found that typed cities like Boise caused an error in demo mode, because demo mode only knows its sample airports. I noted that in the README.
 - **Dates beyond the sources 15-day forecast**. Initially, Claude Code added a calendar that a user can pick a date up to 15 days ahead because the sources' Weather forecasts only reach about 15 days. I asked Claude to allow up to 30 days calendar range selection. However, past 15 days, no source had anything to report, so the score came out as "Low". That reads like an all-clear when we actually knew nothing. I decided those dates must show "Not known yet" and never "Low". Later I made the decision to include a ML delay model fill that gap as a low-confidence starting guess.
 - **ML delay model**. I paused Claude's first attempt at the ML model, which had only been tested on made-up data. I made it start over in phases based strictly on my prompt playbook, and it had to wait for my go-ahead at each one. The phases include Exploratory Data Analysis (EDA), data cleaning and processing, model training and hyperparameter tuning. I set the rules for picking a model before seeing results, data was time-split (not random split), and the model was scored on test data only once to avoid leakage. That test caught a real weakness: in a bad season 30% of flights were late, but the model predicted 26%. I kept it as a low-confidence starting guess, used only for dates beyond the weather forecast range (>15 days).
-- **App shows "Low risk" when it is unable to connect to Internet**. During a review, I found that with no internet every source failed, yet the app still showed a green "Low, travel as planned". That's a dangerous false all-clear. It now says "Can't assess, check manually", and a test covers it.
+- **App shows "Low risk" when it is unable to connect to Internet**. During a review, I found that with no internet every source failed, yet the app still showed a green "Low, travel as planned". That's a dangerous false all-clear. It now says "Unknown (can't assess)" and tells the user to check manually, and a test covers it.
 - **UI issues**. When I tested a live trip (JFK to Austin), the risk headline read "Can't as…" because the text was too big for its box. Claude's checks hadn't caught it, because the tests look at the logic, not how the page looks. I had it fixed: the headline now says "Unknown", the reason sits in the small label above it, and long text wraps instead of being cut off. It was checked at both desktop and phone widths.
 
 ## Before production
