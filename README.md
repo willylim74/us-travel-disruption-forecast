@@ -19,7 +19,7 @@ The information comes from four free public services that need no account or pas
 the FAA's live airport status, National Weather Service (NWS) alerts, the NWS forecast, and
 Open-Meteo. Each is described under [Sources](#sources).
 
-**Plus a machine-learning extra:** for trips too far away for any weather forecast (beyond about
+**Plus a Machine-Learning (for >15 days):** for trips too far away for any weather forecast (beyond about
 15 days), a model trained on two years of real US flight records gives the route's *typical
 pattern*, such as "usually 37% late on January Sundays", clearly labelled as a starting guess and
 not a forecast. See [Stretch goal](#stretch-goal-typical-pattern-from-past-flights).
@@ -183,11 +183,11 @@ the airport").
 ### How confidence is worked out
 
 
-| How far away the trip is | Confidence | Why                                                                                                                                                                                                                            |
-| ------------------------ | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| 0 to 2 days              | High       | Short-range forecasts are good, and the FAA's live status applies (in full today, at half weight tomorrow)                                                                                                                     |
-| 3 to 6 days              | Medium     | Both weather forecasts cover it, but they can still change                                                                                                                                                                     |
-| 7 to 15 days             | Low        | Only Open-Meteo forecasts this far ahead                                                                                                                                                                                       |
+| How far away the trip is | Confidence | Why                                                                                                                                                                                                                                        |
+| ------------------------ | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 0 to 2 days              | High       | Short-range forecasts are good, and the FAA's live status applies (in full today, at half weight tomorrow)                                                                                                                                 |
+| 3 to 6 days              | Medium     | Both weather forecasts cover it, but they can still change                                                                                                                                                                                 |
+| 7 to 15 days             | Low        | Only Open-Meteo forecasts this far ahead                                                                                                                                                                                                   |
 | 16+ days                 | Very low   | No forecast reaches this far. The app shows the route's*typical pattern* from past flights, clearly labelled, or "Unknown (no forecast yet)" (never "Low") if there is no model or route data. Either way it gives the date to check again |
 
 If any source fails to answer, confidence drops one step and the page names the missing source. A
@@ -409,8 +409,6 @@ The app never contacts BTS. It only reads the saved model in `ml/model/`. The co
 
 ## Decisions and trade-offs
 
-<!-- TODO(Willy): this section is a draft. Edit it into your own words, and fill in the time line. -->
-
 - **Who it is for decided the layout.** An Ops person checking a trip wants the answer in ten
   seconds and evidence they can defend if asked. So the page leads with one word (Low to Severe),
   a confidence and what to do, and puts every piece of evidence underneath with a link to check it.
@@ -432,9 +430,7 @@ The app never contacts BTS. It only reads the saved model in `ml/model/`. The co
   replace the page without touching it (see [Before production](#before-production)).
 - **A list of 37 airports, not every airport.** Enough for the big routes in a prototype; typed-in
   cities still work by finding the nearest listed airport, and the page says when it did that.
-- **Time and scope.** <!-- TODO(Willy): be honest and specific, e.g. "The core tool took about
-  N hours. The ML stretch goal was a deliberate extra on top, because ...; the app works the same
-  with it switched off." -->
+- **Time and scope.** The core tool took about 1 hour. The ML stretch goal took another 3 hours. Final review of all code and UAT took another 2 hours. I decided to pursue the ML stretch goal because the sources are only able to forecast up to 15 days. Beyond 15 days and up to 30 days, I want to be able to give an indication to the Ops team for planning, based on HISTORICAL US flight data. The app is designed to work even with the ML part switched off."
 
 ## Assumptions
 
@@ -452,23 +448,22 @@ The app never contacts BTS. It only reads the saved model in `ml/model/`. The co
 
 ## Where AI is used
 
-**In the product:** only in `core/summarize.py`, and it is optional (Google Gemini, free tier). The score, level, confidence
-and actions are all worked out by the fixed rules first. The AI model is then given that finished
-result and told not to change the level and to use only the evidence it was given; it only writes
-the wording of the summary. If anything goes wrong (no key, no internet, free-tier limit reached), the
-app uses the template summary instead. Why keep AI out of the decision: anyone can audit the rules
-(the same input always gives the same score), it is cheap and fast (one small request), and the AI
-can't invent weather that isn't there.
+**In this protype app**
 
-**The machine-learning model is a different kind of tool.** The [stretch goal](#stretch-goal-typical-pattern-from-past-flights)
-model is not a chatbot or a language model: it is a statistical model that learned numbers from
-past flights, gives the same answer for the same question every time, and runs inside the app with
-no internet. Its points go through the same written-down scoring rules as every other source.
+1. `core/summarize.py` (Optional, Google Gemini, free tier).
+   The score, level, confidence and actions are all worked out by the fixed rules first. An LLM model (Gemini) is then given that finished result and told not to change the level and to use only the evidence it was given; it only writes the wording of the summary. If anything goes wrong (no key, no internet, free-tier limit reached), the app uses the template summary instead.
+   Why keep AI out of the decision: anyone can audit the rules (the same input always gives the same score), it is cheap and fast (one small request), and the AI can't invent weather that isn't there.
+2. The ML model for prediction beyond 15 days
+   **The machine-learning model is a different kind of tool.** The [stretch goal](#stretch-goal-typical-pattern-from-past-flights) model is not a chatbot or a language model: it is a statistical model that learned numbers from actual past US flights, gives the same answer for the same question every time, and runs inside the app with no internet. Its points go through the same written-down scoring rules as every other source.
 
-<!-- TODO(Willy): rewrite "Building it" in your own words: what Claude Code did, what you decided,
-what you checked yourself, and one or two places where the AI got it wrong and how you caught it. -->
-**Building it:** the prototype was built with Claude Code (Anthropic's coding agent) from my
-design decisions based on my own ML prompt playbook: architecture, source choice, the rules-not-LLM scoring principle and the confidence model.
+**Building this prototype app**
+The app was built with Claude Code (Anthropic's coding agent) from my design decisions based on my own ML prompt playbook: architecture, source choice, the rules-not-LLM scoring principle and the confidence model. Based on good software development practices, each phase is gated with a checklist that Claude must fulfil and I must approve before continuing. I manually review all code generated by Claude to check for logic errors. I tested the prototype manually to detect bugs. Below are some examples of this process:
+
+- **Airport dropdowns and a 30-day calendar**. The first version asked the user to type the route and date as free text. That made typos easy and left it unclear which places the app supported. I decided to switch to airport dropdowns for From and To, while still allowing a typed city, and a calendar limited to 30 days ahead. Claude Code built it. Reviewing it later, I found that typed cities like Boise caused an error in demo mode, because demo mode only knows its sample airports. I noted that in the README.
+- **Dates beyond the sources 15-day forecast**. Initially, Claude Code added a calendar that a user can pick a date up to 15 days ahead because the sources' Weather forecasts only reach about 15 days. I asked Claude to allow up to 30 days calendar range selection. However, past 15 days, no source had anything to report, so the score came out as "Low". That reads like an all-clear when we actually knew nothing. I decided those dates must show "Not known yet" and never "Low". Later I made the decision to include a ML delay model fill that gap as a low-confidence starting guess.
+- **ML delay model**. I paused Claude's first attempt at the ML model, which had only been tested on made-up data. I made it start over in phases based strictly on my prompt playbook, and it had to wait for my go-ahead at each one. The phases include Exploratory Data Analysis (EDA), data cleaning and processing, model training and hyperparameter tuning. I set the rules for picking a model before seeing results, data was time-split (not random split), and the model was scored on test data only once to avoid leakage. That test caught a real weakness: in a bad season 30% of flights were late, but the model predicted 26%. I kept it as a low-confidence starting guess, used only for dates beyond the weather forecast range (>15 days).
+- **App shows "Low risk" when it is unable to connect to Internet**. During a review, I found that with no internet every source failed, yet the app still showed a green "Low, travel as planned". That's a dangerous false all-clear. It now says "Can't assess, check manually", and a test covers it.
+- **UI issues**. When I tested a live trip (JFK to Austin), the risk headline read "Can't as…" because the text was too big for its box. Claude's checks hadn't caught it, because the tests look at the logic, not how the page looks. I had it fixed: the headline now says "Unknown", the reason sits in the small label above it, and long text wraps instead of being cut off. It was checked at both desktop and phone widths.
 
 ## Before production
 
