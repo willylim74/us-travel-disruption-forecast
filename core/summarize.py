@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import json
 import os
+import time
 
 from .models import Assessment
 
@@ -106,11 +107,15 @@ def summarize(a: Assessment, use_llm: bool = True) -> tuple[str, str, str]:
     # skipping repeats.
     chosen = (os.getenv("SUMMARY_MODEL") or "").strip()
     models = list(dict.fromkeys([m for m in [chosen, *FALLBACK_MODELS] if m]))
-    # timeout is in milliseconds: give up after 30 seconds rather than
-    # leave the page spinning.
-    client = genai.Client(api_key=api_key, http_options=types.HttpOptions(timeout=30_000))
-    not_found = []
+    # timeout is in milliseconds: give up on one model after 20 seconds, and
+    # stop trying further models once 45 seconds have gone by in total, so
+    # the page never spins for long. The template is always there as a backup.
+    client = genai.Client(api_key=api_key, http_options=types.HttpOptions(timeout=20_000))
+    started = time.monotonic()
+    not_found, problems = [], []   # models Google didn't know; other models that failed, and why
     for model in models:
+        if problems and time.monotonic() - started > TOTAL_BUDGET_S:
+            break   # we've already waited long enough: use the template
         try:
             resp = client.models.generate_content(
                 model=model,
@@ -121,20 +126,60 @@ def summarize(a: Assessment, use_llm: bool = True) -> tuple[str, str, str]:
                 ),
             )
         except Exception as e:
-            # 404 = Google doesn't know this model name (renamed or retired):
-            # try the next one on the list.
-            if getattr(e, "code", None) == 404:
+            kind = _classify(e)
+            if kind == "unknown_model":   # renamed or retired: try the next name
                 not_found.append(model)
                 continue
-            # Any other problem (network, bad key, free-tier limit hit) would
-            # be the same for every model, so stop and use the template.
-            # Keep the error's own words (they say what went wrong) but cut them short.
-            detail = " ".join(str(e).split())[:300]
-            return fallback, "template", f"Gemini error ({model}): {type(e).__name__}: {detail}"
+            if kind in ("busy", "limit"):  # this model is slow, overloaded or out of quota:
+                problems.append((model, _friendly(kind, e)))   # another model may still work
+                continue
+            # Anything else (a bad key, no internet) would be the same for every
+            # model, so stop now and say why in plain words.
+            return fallback, "template", _friendly(kind, e)
         # resp.text is empty (None) if Gemini blocked the reply or wrote nothing.
         text = (resp.text or "").strip()
         if not text:
             return fallback, "template", f"Gemini ({model}) sent back no text, so the template was used."
         return text, model, ""
+    if problems:
+        tried = "; ".join(f"{m}: {why}" for m, why in problems)
+        return fallback, "template", f"Gemini didn't answer in time, so the template was used ({tried})."
     return fallback, "template", ("Google didn't recognise any of these model names: " + ", ".join(not_found)
                                   + ". Set SUMMARY_MODEL to a current one (see README).")
+
+
+# ------------------------------------------------------------ ERROR SORTING
+# Google answers a failed request with a number (an HTTP status code). We sort
+# those numbers into a few kinds, because each kind needs a different reaction.
+TOTAL_BUDGET_S = 45
+BUSY_CODES = {500, 502, 503, 504}   # Google's side was overloaded or too slow
+KEY_CODES = {400, 401, 403}          # usually a wrong or disabled API key
+
+
+def _classify(e: Exception) -> str:
+    code = getattr(e, "code", None)
+    if code == 404:
+        return "unknown_model"
+    if code == 429:
+        return "limit"   # free-tier limit; each model has its own, so the next may work
+    if code in BUSY_CODES or "timeout" in type(e).__name__.lower():
+        return "busy"
+    if code in KEY_CODES:
+        return "key"
+    return "other"
+
+
+def _friendly(kind: str, e: Exception) -> str:
+    """A short, plain reason for the small print under the summary."""
+    status = getattr(e, "status", None) or ""
+    code = getattr(e, "code", None)
+    tag = f" ({code} {status})" if code and status else f" ({code})" if code else ""
+    if kind == "busy":
+        return f"Google's server was busy or too slow{tag}"
+    if kind == "limit":
+        return f"free-tier request limit reached{tag}"
+    if kind == "key":
+        return f"Google rejected the API key{tag}. Check GEMINI_API_KEY."
+    # Anything else: keep the error's own words, cut short.
+    detail = " ".join(str(e).split())[:200]
+    return f"Gemini error: {type(e).__name__}: {detail}"

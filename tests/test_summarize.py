@@ -126,3 +126,40 @@ def test_missing_library_says_so(monkeypatch, assessment):
 def test_switched_off_gives_no_note(monkeypatch, assessment):
     monkeypatch.setenv("GEMINI_API_KEY", "test-key")
     assert summ.summarize(assessment, use_llm=False)[2] == ""
+
+
+class ServerBusy(Exception):
+    code, status = 504, "DEADLINE_EXCEEDED"   # what Google sent back on Willy's live run
+
+
+def test_busy_model_moves_to_next(monkeypatch, assessment):
+    # One model times out on Google's side: the next one should be tried.
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    real = FakeClient._generate
+
+    def generate(self, model, contents, config):
+        if model == summ.FALLBACK_MODELS[0]:
+            raise ServerBusy("504 DEADLINE_EXCEEDED. {'error': {...}}")
+        return real(self, model, contents, config)
+
+    monkeypatch.setattr(FakeClient, "_generate", generate)
+    assert summ.summarize(assessment) == (CANNED, summ.FALLBACK_MODELS[1], "")
+
+
+def test_all_busy_gives_a_short_plain_note(monkeypatch, assessment):
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    FakeClient.error = ServerBusy("504 DEADLINE_EXCEEDED. {'error': {'code': 504, 'message': 'long...'}}")
+    text, by, note = summ.summarize(assessment)
+    assert by == "template"
+    assert "busy or too slow (504 DEADLINE_EXCEEDED)" in note
+    assert "{" not in note                     # no raw error dump on the page
+
+
+def test_bad_key_stops_at_once(monkeypatch, assessment):
+    class BadKey(Exception):
+        code, status = 400, "INVALID_ARGUMENT"
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    FakeClient.error = BadKey("API key not valid")
+    text, by, note = summ.summarize(assessment)
+    assert by == "template" and "rejected the API key" in note
+    assert len([c for c in FakeClient.calls if "model" in c]) == 1   # no point trying other models
