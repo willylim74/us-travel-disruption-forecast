@@ -107,14 +107,19 @@ def summarize(a: Assessment, use_llm: bool = True) -> tuple[str, str, str]:
     # skipping repeats.
     chosen = (os.getenv("SUMMARY_MODEL") or "").strip()
     models = list(dict.fromkeys([m for m in [chosen, *FALLBACK_MODELS] if m]))
-    # timeout is in milliseconds: give up on one model after 20 seconds, and
-    # stop trying further models once 45 seconds have gone by in total, so
-    # the page never spins for long. The template is always there as a backup.
-    client = genai.Client(api_key=api_key, http_options=types.HttpOptions(timeout=20_000))
+    # How long to wait for one model. The library also sends this number to
+    # Google as the server's own deadline (the "X-Server-Timeout" header), so
+    # a short value makes Google itself give up and answer "504
+    # DEADLINE_EXCEEDED". That is what happened with our first 30-second
+    # limit. The timeout setting is in milliseconds, hence the * 1000.
+    per_try_s = _timeout_s()
+    client = genai.Client(api_key=api_key, http_options=types.HttpOptions(timeout=int(per_try_s * 1000)))
     started = time.monotonic()
     not_found, problems = [], []   # models Google didn't know; other models that failed, and why
     for model in models:
-        if problems and time.monotonic() - started > TOTAL_BUDGET_S:
+        # Stop trying more models once two full waits have gone by, so the
+        # page never spins for too long. The template is always the backup.
+        if problems and time.monotonic() - started > 2 * per_try_s:
             break   # we've already waited long enough: use the template
         try:
             resp = client.models.generate_content(
@@ -151,9 +156,18 @@ def summarize(a: Assessment, use_llm: bool = True) -> tuple[str, str, str]:
 # ------------------------------------------------------------ ERROR SORTING
 # Google answers a failed request with a number (an HTTP status code). We sort
 # those numbers into a few kinds, because each kind needs a different reaction.
-TOTAL_BUDGET_S = 45
+DEFAULT_TIMEOUT_S = 60   # per model; change it with SUMMARY_TIMEOUT_S (seconds)
 BUSY_CODES = {500, 502, 503, 504}   # Google's side was overloaded or too slow
 KEY_CODES = {400, 401, 403}          # usually a wrong or disabled API key
+
+
+def _timeout_s() -> float:
+    """Seconds to wait for one model: SUMMARY_TIMEOUT_S if set to a number, else 60."""
+    try:
+        value = float(os.getenv("SUMMARY_TIMEOUT_S") or DEFAULT_TIMEOUT_S)
+    except ValueError:   # not a number, e.g. "sixty": ignore it
+        value = DEFAULT_TIMEOUT_S
+    return max(10.0, value)   # below 10 seconds Gemini rarely has time to answer
 
 
 def _classify(e: Exception) -> str:

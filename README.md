@@ -72,7 +72,8 @@ card:
 
 The free tier has a daily limit on requests (Google shows yours in AI Studio), which a few test
 trips won't come close to. If a model is busy, too slow or over its limit, the app tries the
-next model on the list; if none answers within about 45 seconds, it uses the template summary
+next model on the list. Each model gets up to 60 seconds (set `SUMMARY_TIMEOUT_S`, in seconds, the
+same way as the key to change it); after two such waits with no answer, it uses the template summary
 and says why in small print under it. Note that on the free tier Google may use what you send to
 improve its products; here that is only the finished risk result, no personal data.
 

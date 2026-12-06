@@ -163,3 +163,25 @@ def test_bad_key_stops_at_once(monkeypatch, assessment):
     text, by, note = summ.summarize(assessment)
     assert by == "template" and "rejected the API key" in note
     assert len([c for c in FakeClient.calls if "model" in c]) == 1   # no point trying other models
+
+
+@pytest.mark.parametrize("setting, expected_ms", [(None, 60_000), ("90", 90_000), ("abc", 60_000), ("2", 10_000)])
+def test_timeout_setting(monkeypatch, assessment, setting, expected_ms):
+    # The wait per model is 60 s by default, can be changed with
+    # SUMMARY_TIMEOUT_S, ignores nonsense, and never drops below 10 s.
+    # It matters because Google uses the same number as its own deadline.
+    seen = {}
+    real_init = FakeClient.__init__
+
+    def init(self, api_key=None, http_options=None):
+        seen["timeout"] = http_options.timeout
+        real_init(self, api_key, http_options)
+
+    monkeypatch.setattr(FakeClient, "__init__", init)
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    if setting is None:
+        monkeypatch.delenv("SUMMARY_TIMEOUT_S", raising=False)
+    else:
+        monkeypatch.setenv("SUMMARY_TIMEOUT_S", setting)
+    summ.summarize(assessment)
+    assert seen["timeout"] == expected_ms
